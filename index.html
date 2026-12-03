@@ -78,7 +78,7 @@
             <span id="kpiStreak" class="mono text-[10px] text-amber-300">🔥 0 连胜</span>
           </div>
           <div id="kpiTotalScore" class="mono text-2xl font-bold text-amber-300 mt-0.5">0</div>
-          <div id="kpiRound" class="text-[11px] text-slate-500 mt-0.5">随机题池: Danbooru (32 角色)</div>
+          <div id="kpiRound" class="text-[11px] text-slate-500 mt-0.5">随机题池: Danbooru (64 角色)</div>
         </div>
       </section>
 
@@ -101,19 +101,29 @@
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-2 text-xs">
-              <div class="flex items-center gap-3 flex-wrap">
-                <span class="text-slate-400">题源模式:</span>
-                <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input type="radio" name="poolMode" value="danbooru" checked class="accent-cyan-400" />
-                  <span class="text-cyan-200">Danbooru 实时随机女角色 (rating:g)</span>
-                </label>
-                <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input type="radio" name="poolMode" value="zbp" class="accent-indigo-400" />
-                  <span id="zbpPoolLabel" class="text-slate-300">本地 .zbp 随机题池 (0 题)</span>
-                </label>
+            <div class="space-y-2 bg-slate-950/70 border border-slate-800 rounded-lg px-3 py-2 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-3 flex-wrap">
+                  <span class="text-slate-400">题源:</span>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" name="poolMode" value="danbooru" checked class="accent-cyan-400" />
+                    <span class="text-cyan-200">Danbooru 实时随机 (64 角色)</span>
+                  </label>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" name="poolMode" value="zbp" class="accent-indigo-400" />
+                    <span id="zbpPoolLabel" class="text-slate-300">本地 .zbp 随机题池 (0 题)</span>
+                  </label>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer text-amber-200" title="解锁 Danbooru rating:g (全年龄) + rating:s (PG-13/16岁以下轻度敏感)，严格排除 q/e">
+                    <input id="chkPg13" type="checkbox" checked class="accent-amber-400" />
+                    <span>解锁 PG-13 (g+s)</span>
+                  </label>
+                </div>
+                <span id="postCredit" class="mono text-[10px] text-slate-500">Danbooru Post: --</span>
               </div>
-              <span id="postCredit" class="mono text-[10px] text-slate-500">Danbooru Post: --</span>
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] text-slate-400 shrink-0">CF Worker 代理:</span>
+                <input id="inpWorkerUrl" type="url" placeholder="填入你的 https://xxx.workers.dev 彻底解决图片 CDN 跨域" class="flex-1 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[11px] mono text-cyan-200 focus:outline-none focus:border-cyan-400" />
+              </div>
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
@@ -350,38 +360,70 @@
     }
 
     const FEMALE_ROSTER = [
-      { tag: 'hatsune_miku', name: '初音未来 (Hatsune Miku)', cp: 'vocaloid', app: ['aqua_hair', 'twintails', 'aqua_eyes', 'long_hair'] },
-      { tag: 'kagamine_rin', name: '镜音铃 (Kagamine Rin)', cp: 'vocaloid', app: ['blonde_hair', 'short_hair', 'blue_eyes', 'ribbon'] },
-      { tag: 'furina_(genshin_impact)', name: '芙宁娜 (Furina)', cp: 'genshin', app: ['white_hair', 'blue_hair', 'heterochromia', 'hat', 'short_hair'] },
-      { tag: 'hu_tao_(genshin_impact)', name: '胡桃 (Hu Tao)', cp: 'genshin', app: ['brown_hair', 'twintails', 'red_eyes', 'hat', 'long_hair'] },
-      { tag: 'raiden_shogun', name: '雷电将军 (Raiden Shogun)', cp: 'genshin', app: ['purple_hair', 'braid', 'purple_eyes', 'long_hair'] },
-      { tag: 'ganyu_(genshin_impact)', name: '甘雨 (Ganyu)', cp: 'genshin', app: ['blue_hair', 'horns', 'purple_eyes', 'long_hair'] },
-      { tag: 'nahida_(genshin_impact)', name: '纳西妲 (Nahida)', cp: 'genshin', app: ['white_hair', 'green_eyes', 'side_ponytail', 'long_hair'] },
-      { tag: 'faruzan_(genshin_impact)', name: '珐露珊 (Faruzan)', cp: 'genshin', app: ['aqua_hair', 'twintails', 'aqua_eyes', 'long_hair'] },
-      { tag: 'firefly_(honkai:_star_rail)', name: '流萤 (Firefly)', cp: 'hsr', app: ['silver_hair', 'long_hair', 'purple_eyes', 'hairband'] },
-      { tag: 'kafka_(honkai:_star_rail)', name: '卡芙卡 (Kafka)', cp: 'hsr', app: ['purple_hair', 'long_hair', 'purple_eyes', 'glasses'] },
-      { tag: 'silver_wolf_(honkai:_star_rail)', name: '银狼 (Silver Wolf)', cp: 'hsr', app: ['silver_hair', 'grey_hair', 'drill_hair', 'grey_eyes'] },
-      { tag: 'march_7th_(honkai:_star_rail)', name: '三月七 (March 7th)', cp: 'hsr', app: ['pink_hair', 'short_hair', 'blue_eyes'] },
-      { tag: 'hoshino_(blue_archive)', name: '小鸟游星野 (Hoshino)', cp: 'blue_archive', app: ['pink_hair', 'long_hair', 'ahoge', 'heterochromia', 'halo'] },
-      { tag: 'shiroko_(blue_archive)', name: '砂狼白子 (Shiroko)', cp: 'blue_archive', app: ['grey_hair', 'animal_ears', 'blue_eyes', 'short_hair', 'halo'] },
-      { tag: 'yuuka_(blue_archive)', name: '早濑优香 (Yuuka)', cp: 'blue_archive', app: ['purple_hair', 'blue_hair', 'twintails', 'purple_eyes', 'halo'] },
-      { tag: 'hina_(blue_archive)', name: '空崎日奈 (Hina)', cp: 'blue_archive', app: ['white_hair', 'very_long_hair', 'horns', 'purple_eyes', 'halo'] },
-      { tag: 'artoria_pendragon_(fate)', name: '阿尔托莉雅 (Saber)', cp: 'fate', app: ['blonde_hair', 'ahoge', 'green_eyes', 'hair_bun'] },
-      { tag: 'jeanne_d\'arc_(fate)', name: '贞德 (Jeanne d\'Arc)', cp: 'fate', app: ['blonde_hair', 'braid', 'purple_eyes', 'long_hair'] },
-      { tag: 'nero_claudius_(fate)', name: '尼禄 (Nero)', cp: 'fate', app: ['blonde_hair', 'ahoge', 'green_eyes', 'hair_bun'] },
-      { tag: 'tohsaka_rin', name: '远坂凛 (Tohsaka Rin)', cp: 'fate', app: ['black_hair', 'twintails', 'aqua_eyes', 'long_hair', 'ribbon'] },
-      { tag: 'gotoh_hitori', name: '后藤一里 (波奇酱)', cp: 'bocchi', app: ['pink_hair', 'long_hair', 'blue_eyes', 'hair_ornament'] },
-      { tag: 'kita_ikuyo', name: '喜多郁代 (Kita)', cp: 'bocchi', app: ['red_hair', 'long_hair', 'green_eyes', 'school_uniform'] },
-      { tag: 'yamada_ryou', name: '山田凉 (Ryou)', cp: 'bocchi', app: ['blue_hair', 'short_hair', 'yellow_eyes', 'school_uniform'] },
-      { tag: 'hakurei_reimu', name: '博丽灵梦 (Reimu)', cp: 'touhou', app: ['brown_hair', 'red_ribbon', 'brown_eyes', 'long_hair'] },
-      { tag: 'kirisame_marisa', name: '雾雨魔理沙 (Marisa)', cp: 'touhou', app: ['blonde_hair', 'hat', 'braid', 'yellow_eyes', 'long_hair'] },
-      { tag: 'flandre_scarlet', name: '芙兰朵露 (Flandre)', cp: 'touhou', app: ['blonde_hair', 'hat', 'red_eyes', 'wings', 'ribbon'] },
-      { tag: 'remilia_scarlet', name: '蕾米莉亚 (Remilia)', cp: 'touhou', app: ['blue_hair', 'hat', 'red_eyes', 'wings', 'short_hair'] },
-      { tag: 'frieren', name: '芙莉莲 (Frieren)', cp: 'frieren', app: ['white_hair', 'silver_hair', 'twintails', 'green_eyes', 'elf'] },
-      { tag: 'fern_(sousou_no_frieren)', name: '菲伦 (Fern)', cp: 'frieren', app: ['purple_hair', 'long_hair', 'purple_eyes'] },
-      { tag: 'emilia_(re:zero)', name: '爱蜜莉雅 (Emilia)', cp: 'rezero', app: ['silver_hair', 'white_hair', 'long_hair', 'purple_eyes', 'elf'] },
-      { tag: 'rem_(re:zero)', name: '雷姆 (Rem)', cp: 'rezero', app: ['blue_hair', 'short_hair', 'blue_eyes', 'maid'] },
-      { tag: 'amiya_(arknights)', name: '阿米娅 (Amiya)', cp: 'arknights', app: ['brown_hair', 'animal_ears', 'blue_eyes', 'long_hair'] }
+      {"tag": "hatsune_miku", "name": "初音未来 (Hatsune Miku)", "cp": "vocaloid", "app": ["aqua_hair", "twintails", "aqua_eyes", "long_hair"]},
+      {"tag": "kagamine_rin", "name": "镜音铃 (Kagamine Rin)", "cp": "vocaloid", "app": ["blonde_hair", "short_hair", "blue_eyes", "ribbon"]},
+      {"tag": "megurine_luka", "name": "巡音流歌 (Megurine Luka)", "cp": "vocaloid", "app": ["pink_hair", "long_hair", "blue_eyes"]},
+      {"tag": "kasane_teto", "name": "重音Teto (Kasane Teto)", "cp": "vocaloid", "app": ["red_hair", "twin_drills", "twintails", "red_eyes"]},
+      {"tag": "furina_(genshin_impact)", "name": "芙宁娜 (Furina)", "cp": "genshin", "app": ["white_hair", "blue_hair", "heterochromia", "hat", "short_hair"]},
+      {"tag": "hu_tao_(genshin_impact)", "name": "胡桃 (Hu Tao)", "cp": "genshin", "app": ["brown_hair", "twintails", "red_eyes", "hat", "long_hair"]},
+      {"tag": "raiden_shogun", "name": "雷电将军 (Raiden Shogun)", "cp": "genshin", "app": ["purple_hair", "braid", "purple_eyes", "long_hair"]},
+      {"tag": "ganyu_(genshin_impact)", "name": "甘雨 (Ganyu)", "cp": "genshin", "app": ["blue_hair", "horns", "purple_eyes", "long_hair"]},
+      {"tag": "nahida_(genshin_impact)", "name": "纳西妲 (Nahida)", "cp": "genshin", "app": ["white_hair", "green_eyes", "side_ponytail", "long_hair"]},
+      {"tag": "faruzan_(genshin_impact)", "name": "珐露珊 (Faruzan)", "cp": "genshin", "app": ["aqua_hair", "twintails", "aqua_eyes", "long_hair"]},
+      {"tag": "keqing_(genshin_impact)", "name": "刻晴 (Keqing)", "cp": "genshin", "app": ["purple_hair", "twintails", "purple_eyes", "long_hair"]},
+      {"tag": "kamisato_ayaka", "name": "神里绫华 (Ayaka)", "cp": "genshin", "app": ["white_hair", "blue_hair", "ponytail", "grey_eyes", "long_hair"]},
+      {"tag": "yae_miko", "name": "八重神子 (Yae Miko)", "cp": "genshin", "app": ["pink_hair", "animal_ears", "purple_eyes", "long_hair"]},
+      {"tag": "lumine_(genshin_impact)", "name": "荧 (Lumine)", "cp": "genshin", "app": ["blonde_hair", "short_hair", "yellow_eyes", "flower"]},
+      {"tag": "firefly_(honkai:_star_rail)", "name": "流萤 (Firefly)", "cp": "hsr", "app": ["silver_hair", "long_hair", "purple_eyes", "hairband"]},
+      {"tag": "kafka_(honkai:_star_rail)", "name": "卡芙卡 (Kafka)", "cp": "hsr", "app": ["purple_hair", "long_hair", "purple_eyes", "glasses"]},
+      {"tag": "silver_wolf_(honkai:_star_rail)", "name": "银狼 (Silver Wolf)", "cp": "hsr", "app": ["silver_hair", "grey_hair", "drill_hair", "grey_eyes"]},
+      {"tag": "march_7th_(honkai:_star_rail)", "name": "三月七 (March 7th)", "cp": "hsr", "app": ["pink_hair", "short_hair", "blue_eyes"]},
+      {"tag": "sparkle_(honkai:_star_rail)", "name": "花火 (Sparkle)", "cp": "hsr", "app": ["brown_hair", "twintails", "red_eyes", "mask", "long_hair"]},
+      {"tag": "robin_(honkai:_star_rail)", "name": "知更鸟 (Robin)", "cp": "hsr", "app": ["white_hair", "long_hair", "green_eyes", "halo", "wings"]},
+      {"tag": "acheron_(honkai:_star_rail)", "name": "黄泉 (Acheron)", "cp": "hsr", "app": ["purple_hair", "long_hair", "purple_eyes"]},
+      {"tag": "herta_(honkai:_star_rail)", "name": "黑塔 (Herta)", "cp": "hsr", "app": ["brown_hair", "long_hair", "purple_eyes", "hat"]},
+      {"tag": "ellen_joe", "name": "艾莲·乔 (Ellen Joe)", "cp": "zzz", "app": ["black_hair", "short_hair", "red_eyes", "maid", "tail"]},
+      {"tag": "hoshimi_miyabi", "name": "星见雅 (Miyabi)", "cp": "zzz", "app": ["black_hair", "animal_ears", "red_eyes", "long_hair"]},
+      {"tag": "zhu_yuan", "name": "朱鸢 (Zhu Yuan)", "cp": "zzz", "app": ["black_hair", "ponytail", "red_eyes"]},
+      {"tag": "hoshino_(blue_archive)", "name": "小鸟游星野 (Hoshino)", "cp": "blue_archive", "app": ["pink_hair", "long_hair", "ahoge", "heterochromia", "halo"]},
+      {"tag": "shiroko_(blue_archive)", "name": "砂狼白子 (Shiroko)", "cp": "blue_archive", "app": ["grey_hair", "animal_ears", "blue_eyes", "short_hair", "halo"]},
+      {"tag": "yuuka_(blue_archive)", "name": "早濑优香 (Yuuka)", "cp": "blue_archive", "app": ["purple_hair", "blue_hair", "twintails", "purple_eyes", "halo"]},
+      {"tag": "hina_(blue_archive)", "name": "空崎日奈 (Hina)", "cp": "blue_archive", "app": ["white_hair", "very_long_hair", "horns", "purple_eyes", "halo"]},
+      {"tag": "mika_(blue_archive)", "name": "圣园未花 (Mika)", "cp": "blue_archive", "app": ["pink_hair", "long_hair", "yellow_eyes", "wings", "halo"]},
+      {"tag": "aris_(blue_archive)", "name": "天童爱丽丝 (Aris)", "cp": "blue_archive", "app": ["black_hair", "very_long_hair", "blue_eyes", "halo"]},
+      {"tag": "asuna_(blue_archive)", "name": "一之濑明日奈 (Asuna)", "cp": "blue_archive", "app": ["blonde_hair", "long_hair", "blue_eyes", "maid", "halo"]},
+      {"tag": "artoria_pendragon_(fate)", "name": "阿尔托莉雅 (Saber)", "cp": "fate", "app": ["blonde_hair", "ahoge", "green_eyes", "hair_bun"]},
+      {"tag": "jeanne_d'arc_(fate)", "name": "贞德 (Jeanne d'Arc)", "cp": "fate", "app": ["blonde_hair", "braid", "purple_eyes", "long_hair"]},
+      {"tag": "nero_claudius_(fate)", "name": "尼禄 (Nero)", "cp": "fate", "app": ["blonde_hair", "ahoge", "green_eyes", "hair_bun"]},
+      {"tag": "tohsaka_rin", "name": "远坂凛 (Tohsaka Rin)", "cp": "fate", "app": ["black_hair", "twintails", "aqua_eyes", "long_hair", "ribbon"]},
+      {"tag": "mash_kyrielight", "name": "玛修 (Mash)", "cp": "fate", "app": ["pink_hair", "short_hair", "purple_eyes", "glasses"]},
+      {"tag": "scathach_(fate)", "name": "斯卡哈 (Scathach)", "cp": "fate", "app": ["purple_hair", "long_hair", "red_eyes"]},
+      {"tag": "gotoh_hitori", "name": "后藤一里 (波奇酱)", "cp": "bocchi", "app": ["pink_hair", "long_hair", "blue_eyes", "hair_ornament"]},
+      {"tag": "kita_ikuyo", "name": "喜多郁代 (Kita)", "cp": "bocchi", "app": ["red_hair", "long_hair", "green_eyes", "school_uniform"]},
+      {"tag": "yamada_ryou", "name": "山田凉 (Ryou)", "cp": "bocchi", "app": ["blue_hair", "short_hair", "yellow_eyes", "school_uniform"]},
+      {"tag": "ijichi_nijika", "name": "伊地知虹夏 (Nijika)", "cp": "bocchi", "app": ["blonde_hair", "side_ponytail", "ahoge", "red_eyes"]},
+      {"tag": "hakurei_reimu", "name": "博丽灵梦 (Reimu)", "cp": "touhou", "app": ["brown_hair", "red_ribbon", "brown_eyes", "long_hair"]},
+      {"tag": "kirisame_marisa", "name": "雾雨魔理沙 (Marisa)", "cp": "touhou", "app": ["blonde_hair", "hat", "braid", "yellow_eyes", "long_hair"]},
+      {"tag": "flandre_scarlet", "name": "芙兰朵露 (Flandre)", "cp": "touhou", "app": ["blonde_hair", "hat", "red_eyes", "wings", "ribbon"]},
+      {"tag": "remilia_scarlet", "name": "蕾米莉亚 (Remilia)", "cp": "touhou", "app": ["blue_hair", "hat", "red_eyes", "wings", "short_hair"]},
+      {"tag": "izayoi_sakuya", "name": "十六夜咲夜 (Sakuya)", "cp": "touhou", "app": ["silver_hair", "short_hair", "blue_eyes", "maid", "braid"]},
+      {"tag": "komeiji_koishi", "name": "古明地恋 (Koishi)", "cp": "touhou", "app": ["green_hair", "short_hair", "hat", "green_eyes", "ribbon"]},
+      {"tag": "frieren", "name": "芙莉莲 (Frieren)", "cp": "frieren", "app": ["white_hair", "silver_hair", "twintails", "green_eyes", "elf"]},
+      {"tag": "fern_(sousou_no_frieren)", "name": "菲伦 (Fern)", "cp": "frieren", "app": ["purple_hair", "long_hair", "purple_eyes"]},
+      {"tag": "emilia_(re:zero)", "name": "爱蜜莉雅 (Emilia)", "cp": "rezero", "app": ["silver_hair", "white_hair", "long_hair", "purple_eyes", "elf"]},
+      {"tag": "rem_(re:zero)", "name": "雷姆 (Rem)", "cp": "rezero", "app": ["blue_hair", "short_hair", "blue_eyes", "maid"]},
+      {"tag": "ram_(re:zero)", "name": "拉姆 (Ram)", "cp": "rezero", "app": ["pink_hair", "short_hair", "red_eyes", "maid"]},
+      {"tag": "amiya_(arknights)", "name": "阿米娅 (Amiya)", "cp": "arknights", "app": ["brown_hair", "animal_ears", "blue_eyes", "long_hair"]},
+      {"tag": "texas_(arknights)", "name": "德克萨斯 (Texas)", "cp": "arknights", "app": ["black_hair", "animal_ears", "yellow_eyes", "long_hair"]},
+      {"tag": "skadi_(arknights)", "name": "斯卡蒂 (Skadi)", "cp": "arknights", "app": ["white_hair", "long_hair", "red_eyes", "hat"]},
+      {"tag": "souryuu_asuka_langley", "name": "明日香 (Asuka)", "cp": "eva", "app": ["orange_hair", "red_hair", "long_hair", "blue_eyes", "hair_ornament"]},
+      {"tag": "ayanami_rei", "name": "绫波丽 (Rei)", "cp": "eva", "app": ["blue_hair", "short_hair", "red_eyes"]},
+      {"tag": "kaname_madoka", "name": "鹿目圆 (Madoka)", "cp": "madoka", "app": ["pink_hair", "twintails", "pink_eyes", "ribbon"]},
+      {"tag": "akemi_homura", "name": "晓美焰 (Homura)", "cp": "madoka", "app": ["black_hair", "long_hair", "purple_eyes", "hairband"]},
+      {"tag": "hoshino_ai", "name": "星野爱 (Oshi no Ko)", "cp": "oshinoko", "app": ["purple_hair", "long_hair", "purple_eyes", "star_eyes"]},
+      {"tag": "nishikigi_chisato", "name": "锦木千束 (Chisato)", "cp": "lycoris", "app": ["blonde_hair", "short_hair", "red_eyes", "ribbon", "school_uniform"]},
+      {"tag": "yor_forger", "name": "约尔·福杰 (Yor Forger)", "cp": "spyxfamily", "app": ["black_hair", "long_hair", "red_eyes", "hairband"]},
+      {"tag": "2b_(nier:automata)", "name": "2B (NieR:Automata)", "cp": "nier", "app": ["white_hair", "short_hair", "blindfold", "black_dress"]}
     ];
 
     function tagWeight(t) {
@@ -419,14 +461,26 @@
       };
     }
 
+    function wrapWithWorker(targetUrl) {
+      const base = (document.getElementById('inpWorkerUrl')?.value || '').trim().replace(/\/+$/, '');
+      if (!base) return targetUrl;
+      return `${base}/?url=${encodeURIComponent(targetUrl)}`;
+    }
+
+    function isAllowedRating(r) {
+      const allowPg13 = document.getElementById('chkPg13')?.checked !== false;
+      return allowPg13 ? (r === 'g' || r === 's') : (r === 'g');
+    }
+
     async function fetchRandomDanbooruFemaleImage(charObj) {
       const q = encodeURIComponent(`${charObj.tag} order:score`);
-      const resp = await fetch(`https://danbooru.donmai.us/posts.json?tags=${q}&limit=35`);
+      const apiUrl = wrapWithWorker(`https://danbooru.donmai.us/posts.json?tags=${q}&limit=40`);
+      const resp = await fetch(apiUrl);
       if (!resp.ok) throw new Error(`Danbooru API HTTP ${resp.status}`);
       const posts = await resp.json();
 
       const valid = posts.filter((p) => {
-        if (p.rating !== 'g' || p.tag_count_character !== 1) return false;
+        if (!isAllowedRating(p.rating) || p.tag_count_character !== 1) return false;
         if ((p.image_width || 0) < 512 || (p.image_height || 0) < 512) return false;
         if (!['jpg', 'png', 'webp'].includes(p.file_ext) || (!p.large_file_url && !p.file_url)) return false;
         const gtags = new Set((p.tag_string_general || '').split(' '));
@@ -434,17 +488,20 @@
       });
 
       if (valid.length === 0) {
-        const q2 = encodeURIComponent(`${charObj.tag} rating:g`);
-        const r2 = await fetch(`https://danbooru.donmai.us/posts.json?tags=${q2}&limit=25`);
+        const allowPg13 = document.getElementById('chkPg13')?.checked !== false;
+        const rTag = allowPg13 ? 'rating:g,s' : 'rating:g';
+        const q2 = encodeURIComponent(`${charObj.tag} ${rTag}`);
+        const r2 = await fetch(wrapWithWorker(`https://danbooru.donmai.us/posts.json?tags=${q2}&limit=25`));
         if (!r2.ok) throw new Error(`Danbooru Fallback HTTP ${r2.status}`);
         const p2 = await r2.json();
-        const v2 = p2.filter((p) => p.rating === 'g' && p.tag_count_character === 1 && (p.image_width || 0) >= 512 && (p.image_height || 0) >= 512 && ['jpg', 'png', 'webp'].includes(p.file_ext) && (p.large_file_url || p.file_url) && (p.tag_string_general || '').split(' ').includes('1girl'));
-        if (v2.length === 0) throw new Error(`未找到 ${charObj.name} 的健康高清单人图`);
+        const v2 = p2.filter((p) => isAllowedRating(p.rating) && p.tag_count_character === 1 && (p.image_width || 0) >= 512 && (p.image_height || 0) >= 512 && ['jpg', 'png', 'webp'].includes(p.file_ext) && (p.large_file_url || p.file_url) && (p.tag_string_general || '').split(' ').includes('1girl'));
+        if (v2.length === 0) throw new Error(`未找到 ${charObj.name} 的符合分级高清单人图`);
         valid.push(...v2);
       }
 
       const picked = valid.slice(0, Math.min(12, valid.length))[Math.floor(Math.random() * Math.min(12, valid.length))];
-      const imgUrl = picked.large_file_url || picked.file_url;
+      const rawImgUrl = picked.large_file_url || picked.file_url;
+      const imgUrl = wrapWithWorker(rawImgUrl);
 
       let bmp = null;
       try {
@@ -457,7 +514,7 @@
           el.crossOrigin = 'anonymous';
           el.referrerPolicy = 'no-referrer';
           el.onload = () => resolve(el);
-          el.onerror = () => reject(new Error(`图片 CDN 加载受限 (${fetchErr.message})`));
+          el.onerror = () => reject(new Error(`图片 CDN 加载受限，请填入 CF Worker 地址或导入本地 .zbp (${fetchErr.message})`));
           el.src = imgUrl;
         });
       }
@@ -1005,6 +1062,38 @@
     document.getElementById('rngMult').addEventListener('input', (e) => { game.mult = parseInt(e.target.value, 10); document.getElementById('valMult').textContent = `${game.mult}x`; });
     document.getElementById('selRevealMode').addEventListener('change', (e) => { game.revealMode = e.target.value; });
     document.getElementById('rngJitter').addEventListener('input', (e) => { game.jitter = parseInt(e.target.value, 10); document.getElementById('valJitter').textContent = `${game.jitter} ms`; });
+
+    try {
+      const savedWorker = localStorage.getItem('zbp_worker_url');
+      if (savedWorker) document.getElementById('inpWorkerUrl').value = savedWorker;
+    } catch (_) {}
+    document.getElementById('inpWorkerUrl').addEventListener('change', (e) => {
+      try { localStorage.setItem('zbp_worker_url', e.target.value.trim()); } catch (_) {}
+      showToast('已保存 Cloudflare Worker 代理地址', 'emerald');
+    });
+
+    // Auto-load ./zbp_pack/manifest.json when hosted on GitHub Pages or local HTTP server
+    (async () => {
+      if (location.protocol === 'file:') return;
+      try {
+        const res = await fetch('./zbp_pack/manifest.json', { cache: 'no-store' });
+        if (!res.ok) return;
+        const mf = await res.json();
+        if (!mf.items || mf.items.length === 0) return;
+        const loaded = [];
+        for (const it of mf.items) {
+          try {
+            const zr = await fetch(`./zbp_pack/${it.file}`);
+            if (zr.ok) loaded.push({ fileName: it.file, pkg: parseZBP(await zr.text()) });
+          } catch (_) {}
+        }
+        if (loaded.length > 0) {
+          game.zbpDeck = fisherYatesShuffle(loaded);
+          game.zbpPtr = 0;
+          document.getElementById('zbpPoolLabel').textContent = `同源 .zbp 随机题池 (${loaded.length} 题)`;
+        }
+      } catch (_) {}
+    })();
 
     drawEmptyEncoderCanvas(); drawSlotHistogram();
     playCtx.fillStyle = '#0f172a'; playCtx.fillRect(0, 0, 512, 512);
