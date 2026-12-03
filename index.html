@@ -176,9 +176,19 @@
                 <input id="rngMult" type="range" min="1" max="30" step="1" value="12" class="w-full accent-indigo-400 cursor-pointer" />
               </div>
             </div>
-            <div>
-              <div class="flex justify-between text-xs mb-1"><span class="text-slate-400">公网基线抖动 (Jitter σ)</span><span id="valJitter" class="mono text-amber-300">2 ms</span></div>
-              <input id="rngJitter" type="range" min="0" max="12" step="1" value="2" class="w-full accent-amber-400 cursor-pointer" />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs items-end">
+              <div>
+                <div class="flex justify-between mb-1"><span class="text-slate-400">公网基线抖动 (Jitter σ)</span><span id="valJitter" class="mono text-amber-300">2 ms</span></div>
+                <input id="rngJitter" type="range" min="0" max="12" step="1" value="2" class="w-full accent-amber-400 cursor-pointer" />
+              </div>
+              <div>
+                <label class="block text-slate-400 mb-1">逐像素浮现方式</label>
+                <select id="selRevealMode" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-cyan-200 focus:outline-none focus:border-cyan-400">
+                  <option value="scanline" selected>📺 逐行扫描（带光标）</option>
+                  <option value="scatter">🌌 随机星尘显影</option>
+                  <option value="spiral">🌀 中心向外扩散</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -591,7 +601,7 @@
       poolMode: 'danbooru', danbooruDeck: fisherYatesShuffle(FEMALE_ROSTER), danbooruPtr: 0,
       zbpDeck: [], zbpPtr: 0, pkg: null, running: false, loading: false, answered: false,
       currentLayerIdx: 0, totalScore: 0, streak: 0, reqCount: 0, headerBytes: 0, crcOk: 0, crcRetry: 0,
-      slotCounts: new Uint32Array(16), lanes: 32, mult: 12, jitter: 2, burstJitterUntil: 0, runToken: 0
+      slotCounts: new Uint32Array(16), lanes: 32, mult: 12, jitter: 2, revealMode: 'scanline', burstJitterUntil: 0, runToken: 0
     };
 
     function gauss() { let u=0,v=0; while(u===0)u=Math.random(); while(v===0)v=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
@@ -697,6 +707,31 @@
       return out;
     }
 
+    function buildPixelOrder(w, h, mode) {
+      const n = w * h, order = new Uint32Array(n);
+      if (mode === 'scanline') { for (let i = 0; i < n; i++) order[i] = i; return order; }
+      if (mode === 'scatter') {
+        for (let i = 0; i < n; i++) order[i] = i;
+        for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
+        return order;
+      }
+      const cx = (w - 1) / 2, cy = (h - 1) / 2, pts = [];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const dx = x - cx, dy = y - cy; pts.push({ idx: y * w + x, key: dx*dx + dy*dy + (Math.atan2(dy, dx) + Math.PI) * 0.15 }); }
+      pts.sort((a, b) => a.key - b.key);
+      for (let i = 0; i < n; i++) order[i] = pts[i].idx;
+      return order;
+    }
+    async function extractLayerPixels(layer) {
+      const bmp = await createImageBitmap(new Blob([decodeLayerInstant(layer)], { type: layer.mime }));
+      const dims = game.pkg && game.pkg.meta && Array.isArray(game.pkg.meta.dims) ? game.pkg.meta.dims : null;
+      const targetW = dims ? dims[0] : (bmp.width >= bmp.height ? Math.max(512, bmp.width) : Math.round(Math.max(512, bmp.height) * (bmp.width / bmp.height)));
+      const targetH = dims ? dims[1] : (bmp.height > bmp.width ? Math.max(512, bmp.height) : Math.round(Math.max(512, bmp.width) * (bmp.height / bmp.width)));
+      const off = document.createElement('canvas'); off.width = bmp.width; off.height = bmp.height;
+      const octx = off.getContext('2d'); octx.drawImage(bmp, 0, 0);
+      const imgData = octx.getImageData(0, 0, bmp.width, bmp.height);
+      const w = bmp.width, h = bmp.height; bmp.close();
+      return { imgData, w, h, targetW, targetH };
+    }
     async function runProgressive204Decode(pkg) {
       const token = ++game.runToken;
       game.pkg = pkg; game.running = true; game.answered = false; game.currentLayerIdx = 0;
@@ -727,6 +762,12 @@
 
         const layerBuf = new Uint8Array(layer.rawLength);
         const chunkQueue = layer.chunkSlots.map((_, ci) => ({ ci, retry: false, attempts: 0 }));
+        let pxMeta = null, pxOrder = null, pxCursor = 0, totalChunks = layer.chunkSlots.length, chunksDoneInLayer = 0;
+        try {
+          pxMeta = await extractLayerPixels(layer);
+          if (li === 0) { playCanvas.width = pxMeta.targetW; playCanvas.height = pxMeta.targetH; playCtx.fillStyle = '#0f172a'; playCtx.fillRect(0, 0, playCanvas.width, playCanvas.height); }
+          pxOrder = buildPixelOrder(pxMeta.w, pxMeta.h, game.revealMode);
+        } catch (_) {}
 
         while (chunkQueue.length > 0) {
           if (token !== game.runToken) return;
@@ -770,6 +811,22 @@
             game.crcOk++; document.getElementById('kpiCrc').textContent = `CRC32 通过: ${game.crcOk} · 重传: ${game.crcRetry}`;
             const offset = job.ci * CHUNK_PAYLOAD;
             layerBuf.set(cleanSlice.subarray(0, Math.min(dataLen, layer.rawLength - offset)), offset);
+            chunksDoneInLayer++;
+            if (pxMeta && pxOrder) {
+              const targetIdx = Math.min(pxOrder.length, Math.ceil((chunksDoneInLayer / totalChunks) * pxOrder.length));
+              const sx = playCanvas.width / pxMeta.w, sy = playCanvas.height / pxMeta.h, data = pxMeta.imgData.data, pw = pxMeta.w;
+              const dw = Math.ceil(sx) + 0.5, dh = Math.ceil(sy) + 0.5;
+              let lx = 0, ly = 0;
+              for (; pxCursor < targetIdx; pxCursor++) {
+                const pIdx = pxOrder[pxCursor], x = pIdx % pw, y = (pIdx - x) / pw, dOff = pIdx * 4;
+                playCtx.fillStyle = 'rgb(' + data[dOff] + ',' + data[dOff+1] + ',' + data[dOff+2] + ')';
+                playCtx.fillRect(x * sx, y * sy, dw, dh); lx = x; ly = y;
+              }
+              if (game.revealMode === 'scanline' && pxCursor < pxOrder.length) {
+                playCtx.fillStyle = 'rgba(34,211,238,0.85)'; playCtx.fillRect(lx * sx, ly * sy, Math.max(4, dw), Math.max(2, dh * 0.6));
+              }
+              document.getElementById('stageRes').textContent = layer.name + ' 逐像素解码 ' + pxCursor + '/' + pxOrder.length + ' px';
+            }
           }
         }
         completedLayers.add(li);
@@ -946,6 +1003,7 @@
     document.getElementById('btnKickRouter').addEventListener('click', () => { game.burstJitterUntil = performance.now() + 1800; showToast('⚡ 已注入 1.8 秒突发抖动！观察 CRC32 重传计数', 'rose'); });
     document.getElementById('rngLanes').addEventListener('input', (e) => { game.lanes = parseInt(e.target.value, 10); document.getElementById('valLanes').textContent = `${game.lanes} 路`; });
     document.getElementById('rngMult').addEventListener('input', (e) => { game.mult = parseInt(e.target.value, 10); document.getElementById('valMult').textContent = `${game.mult}x`; });
+    document.getElementById('selRevealMode').addEventListener('change', (e) => { game.revealMode = e.target.value; });
     document.getElementById('rngJitter').addEventListener('input', (e) => { game.jitter = parseInt(e.target.value, 10); document.getElementById('valJitter').textContent = `${game.jitter} ms`; });
 
     drawEmptyEncoderCanvas(); drawSlotHistogram();
