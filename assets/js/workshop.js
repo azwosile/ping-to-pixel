@@ -15,40 +15,98 @@ function drawEmptyEncoderCanvas() {
   encCtx.fillStyle = '#f4f6f9';
   encCtx.fillRect(0, 0, 512, 512);
   encCtx.fillStyle = '#5b677c';
-  encCtx.font = '600 28px sans-serif';
+  encCtx.font = '600 24px sans-serif';
   encCtx.textAlign = 'center';
-  encCtx.fillText('上传图片或随机拉图', 256, 266);
+  encCtx.fillText('拖拽或点击上传图片', 256, 246);
+  encCtx.fillStyle = '#7c889c';
+  encCtx.font = '18px sans-serif';
+  encCtx.fillText('也支持 Ctrl+V 粘贴或随机拉图', 256, 282);
+}
+
+function loadWorkshopImageFile(file) {
+  if (!file) return;
+  if (file.type && !file.type.startsWith('image/')) {
+    showToast('请拖入有效的图片文件（PNG / JPG / WebP）', 'amber');
+    return;
+  }
+  encMetaSeries = '';
+  encMetaCp = '';
+  const reader = new FileReader();
+  reader.onerror = () => showToast('读取本地图片失败', 'rose');
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onerror = () => showToast('图片解码失败，请确认文件为有效图片格式', 'rose');
+    img.onload = () => {
+      const scale = Math.min(1, 768 / Math.max(img.width, img.height));
+      const tw = Math.max(16, Math.round(img.width * scale));
+      const th = Math.max(16, Math.round(img.height * scale));
+      encCanvas.width = tw;
+      encCanvas.height = th;
+      encCtx.clearRect(0, 0, tw, th);
+      encCtx.imageSmoothingEnabled = true;
+      encCtx.imageSmoothingQuality = 'high';
+      encCtx.drawImage(img, 0, 0, tw, th);
+      encHasImage = true;
+      document.getElementById('encDimLabel').textContent = `原比例: ${tw}×${th}`;
+      showToast(`已载入 (${tw}×${th})`, 'cyan');
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
 }
 
 function initWorkshopBindings() {
-  document.getElementById('encFileInput').addEventListener('change', (e) => {
+  const fileInput = document.getElementById('encFileInput');
+  const dropZone = document.getElementById('encDropZone');
+
+  fileInput.addEventListener('change', (e) => {
     const f = e.target.files[0];
     e.target.value = '';
-    if (!f) return;
-    encMetaSeries = '';
-    encMetaCp = '';
-    const reader = new FileReader();
-    reader.onerror = () => showToast('读取本地图片失败', 'rose');
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onerror = () => showToast('图片解码失败，请确认文件为有效图片格式', 'rose');
-      img.onload = () => {
-        const scale = Math.min(1, 768 / Math.max(img.width, img.height));
-        const tw = Math.max(16, Math.round(img.width * scale));
-        const th = Math.max(16, Math.round(img.height * scale));
-        encCanvas.width = tw;
-        encCanvas.height = th;
-        encCtx.clearRect(0, 0, tw, th);
-        encCtx.imageSmoothingEnabled = true;
-        encCtx.imageSmoothingQuality = 'high';
-        encCtx.drawImage(img, 0, 0, tw, th);
-        encHasImage = true;
-        document.getElementById('encDimLabel').textContent = `原比例: ${tw}×${th}`;
-        showToast(`已载入 (${tw}×${th})`, 'cyan');
-      };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(f);
+    if (f) loadWorkshopImageFile(f);
+  });
+
+  if (dropZone) {
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+    ['dragenter', 'dragover'].forEach((evName) => {
+      dropZone.addEventListener(evName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add('is-dragover');
+      });
+    });
+    ['dragleave', 'drop'].forEach((evName) => {
+      dropZone.addEventListener(evName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove('is-dragover');
+      });
+    });
+    dropZone.addEventListener('drop', (e) => {
+      const f = e.dataTransfer?.files?.[0];
+      if (f) loadWorkshopImageFile(f);
+    });
+  }
+
+  document.addEventListener('paste', (e) => {
+    if (document.getElementById('viewEncode')?.classList.contains('hidden')) return;
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        const f = item.getAsFile();
+        if (f) {
+          e.preventDefault();
+          loadWorkshopImageFile(f);
+          return;
+        }
+      }
+    }
   });
 
   document.getElementById('btnEncRandomDanbooru').addEventListener('click', async () => {

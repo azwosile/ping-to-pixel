@@ -225,12 +225,12 @@ def test_existing_zbp_pack_manifest_and_all_24_files():
 
 def test_roster_json_integrity_and_fixes():
     roster = json.loads((REPO_ROOT / "roster.json").read_text(encoding="utf-8"))
-    assert len(roster) == 131
+    assert len(roster) == 204
 
     tags = [c["tag"] for c in roster]
     names = [c["name"] for c in roster]
-    assert len(set(tags)) == 131, "Duplicate tags in roster.json"
-    assert len(set(names)) == 131, "Duplicate names in roster.json"
+    assert len(set(tags)) == 204, "Duplicate tags in roster.json"
+    assert len(set(names)) == 204, "Duplicate names in roster.json"
 
     for ch in roster:
         for key in ("tag", "name", "cp", "series", "app"):

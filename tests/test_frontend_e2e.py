@@ -101,12 +101,12 @@ def test_http_boot_loads_roster_manifest_and_cp_balancing(browser, http_base_url
             })"""
         )
 
-        assert state["rosterLen"] == 131
+        assert state["rosterLen"] == 204
         assert state["deckLen"] == 24
         assert state["poolMode"] == "zbp"
         assert state["zbpChecked"] is True
         assert state["seriesDisabled"] is True
-        assert "131 角色" in state["danbooruLabel"]
+        assert "204 角色" in state["danbooruLabel"]
         assert "24 题" in state["zbpLabel"]
         assert state["btnStopText"] == "停止"
         assert all(cp and cp not in ("pack", "local", "other") for cp in state["cps"])
@@ -180,20 +180,24 @@ def test_full_gameplay_hint_reveal_stop_and_arq_telemetry(browser, http_base_url
         assert page.locator("#btnHint").is_disabled() is True
         assert "提示:" in page.locator("#simTagHint").text_content()
 
-        # Answer correctly with hint penalty (-100)
+        # Answer correctly with proportional hint penalty (×0.7 = -30%)
         answer_info = page.evaluate(
             """() => ({
                 answer: game.pkg.meta.answer,
-                potential: currentPotentialScore(),
+                breakdown: computeRoundScoreBreakdown(),
             })"""
         )
-        expected_gained = max(50, round(answer_info["potential"] * 1.0) - 100)
+        expected_gained = answer_info["breakdown"]["total"]
+        assert answer_info["breakdown"]["hintMult"] == 0.7
         page.locator(f'.choice-card[data-choice="{answer_info["answer"]}"]').click()
 
         assert page.locator("#liveDecayBadge").text_content().strip() == "已结算"
         assert page.locator("#kpiStreak").text_content().strip() == "🔥 1"
         score_after = int(page.locator("#kpiTotalScore").text_content().strip())
-        assert expected_gained - 25 <= score_after <= expected_gained
+        assert expected_gained - 45 <= score_after <= expected_gained
+        banner_text = page.locator("#resultBanner").text_content()
+        assert "提示 ×0.7" in banner_text
+        assert any(g in banner_text for g in ("[SSS ", "[S ", "[A ", "[B ", "[C "))
 
         # Click btnRevealFull -> #kpiLayer becomes '原比例高清'
         assert page.locator("#btnRevealFull").is_visible()
@@ -830,6 +834,131 @@ def test_quick_danbooru_toggle_proxy_check_and_collapsible_telemetry(browser, ht
         assert "葬送的芙莉莲" not in hint_check["frierenNoisy"]
         assert hint_check["frierenNoisy"].startswith("特征 · ")
         assert hint_check["fallbackSeries"] == "作品 · 测试作品"
+
+        # 6. High-discrimination tiered scoring, reveal difficulty bonus, streak ladder, and anti-cheese lock
+        score_spec = page.evaluate(
+            """() => ({
+                l1Start: currentBaseTierScore(0, 0, false),
+                l1End: currentBaseTierScore(0, 1, false),
+                l2Start: currentBaseTierScore(1, 0, false),
+                l3Start: currentBaseTierScore(2, 0, false),
+                l4End: currentBaseTierScore(3, 1, false),
+                completed: currentBaseTierScore(3, 1, true),
+                diffEdge: revealDifficultyMultiplier('edge_in'),
+                diffScatter: revealDifficultyMultiplier('scatter'),
+                diffScan: revealDifficultyMultiplier('scanline'),
+                streaks: [0, 1, 2, 3, 5, 8, 12].map(s => streakMultiplier(s)),
+                gradeL1NoHint: computeScoreGrade(0, false, false).code,
+                gradeL1Hint: computeScoreGrade(0, false, true).code,
+                gradeDone: computeScoreGrade(3, true, false).code,
+            })"""
+        )
+        assert score_spec["l1Start"] == 1600
+        assert score_spec["l1End"] == 1200
+        assert score_spec["l2Start"] == 1050
+        assert score_spec["l3Start"] == 600
+        assert score_spec["l4End"] == 100
+        assert score_spec["completed"] == 80
+        assert score_spec["l1Start"] >= score_spec["completed"] * 10
+        assert score_spec["diffEdge"] == 1.25
+        assert score_spec["diffScatter"] == 1.1
+        assert score_spec["diffScan"] == 1.0
+        assert score_spec["streaks"] == [1.0, 1.0, 1.1, 1.25, 1.5, 1.8, 2.2]
+        assert score_spec["gradeL1NoHint"] == "SSS"
+        assert score_spec["gradeL1Hint"] == "S"
+        assert score_spec["gradeDone"] == "C"
+
+        assert console_errors == []
+        assert page_errors == []
+    finally:
+        context.close()
+
+
+def test_workshop_drag_drop_standalone_decoder_and_real_sw_204(browser, http_base_url):
+    context, page, console_errors, page_errors = new_page_with_error_tracking(browser, block_external_cdn=False)
+    try:
+        page.goto(f"{http_base_url}/index.html", wait_until="domcontentloaded")
+        wait_for_boot(page)
+
+        # 1. Verify Service Worker registers & serves genuine HTTP 204 No Content on ./zbp204
+        page.wait_for_function("() => Boolean(navigator.serviceWorker && navigator.serviceWorker.controller)", timeout=10000)
+        sw_probe = page.evaluate(
+            """async () => {
+                const r = await fetch('./zbp204?l=L1&c=0&slot=2&d=15', { cache: 'no-store' });
+                const buf = await r.arrayBuffer();
+                return {
+                    status: r.status,
+                    bytes: buf.byteLength,
+                    hdr: r.headers.get('X-ZBP-204'),
+                    delay: r.headers.get('X-ZBP-Delay-Ms'),
+                };
+            }"""
+        )
+        assert sw_probe["status"] == 204
+        assert sw_probe["bytes"] == 0
+        assert sw_probe["hdr"] == "service-worker"
+        assert sw_probe["delay"] == "15"
+
+        # 2. Workshop drag-and-drop image upload onto #encDropZone
+        png_bytes = make_png_bytes(140, 100, color=(90, 140, 210))
+        b64_png = base64.b64encode(png_bytes).decode("ascii")
+        page.click("#tabEncode")
+        page.evaluate(
+            f"""() => {{
+                const bin = atob('{b64_png}');
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                const file = new File([bytes], 'dragged.png', {{ type: 'image/png' }});
+                const dt = new DataTransfer();
+                dt.items.add(file);
+                const zone = document.getElementById('encDropZone');
+                zone.dispatchEvent(new DragEvent('drop', {{ bubbles: true, cancelable: true, dataTransfer: dt }}));
+            }}"""
+        )
+        page.wait_for_function("() => document.getElementById('encDimLabel').textContent.includes('140×100')", timeout=5000)
+
+        # Build a v3 zbp so we can feed it into the standalone Decoder tab
+        page.fill("#inpAns", "DropChar")
+        page.fill("#inpD1", "Other1")
+        page.fill("#inpD2", "Other2")
+        page.fill("#inpD3", "Other3")
+        page.click("#btnBuildZbp")
+        zbp_text = page.evaluate("() => builtText")
+        assert zbp_text.startswith("# ZBP-204 Delay Score v3")
+
+        # 3. Standalone .zbp Decoder tab (#tabDecode / #viewDecode)
+        page.click("#tabDecode")
+        assert page.locator("#viewDecode").is_visible() is True
+        page.locator("#decFileInput").set_input_files(
+            [{"name": "drop_char.zbp", "mimeType": "text/plain", "buffer": zbp_text.encode("utf-8")}]
+        )
+        page.wait_for_function("() => document.querySelectorAll('.dec-layer-card').length === 4", timeout=10000)
+
+        # Answer hidden by default -> toggle shows 'DropChar'
+        assert "已隐藏" in page.locator("#decMetaAnswer").text_content()
+        page.click("#btnDecToggleAnswer")
+        assert page.locator("#decMetaAnswer").text_content().strip() == "DropChar"
+        assert page.locator("#decStageImg").is_visible() is True
+
+        # Clicking L1 card updates stage caption to L1
+        page.locator(".dec-layer-card").first.click()
+        assert page.locator("#decStageCaption").text_content().startswith("L1 · ")
+
+        # Download restored image works
+        with page.expect_download() as dl_img_info:
+            page.click("#btnDecDownloadImg")
+        assert dl_img_info.value.suggested_filename.startswith("drop_char-L4.")
+
+        # Add to local deck & send to Play view
+        before_deck = page.evaluate("() => game.zbpDeck.length")
+        page.click("#btnDecAddDeck")
+        assert page.evaluate("() => game.zbpDeck.length") == before_deck + 1
+
+        page.evaluate("() => { game.lanes = 64; game.mult = 30; game.jitter = 0; }")
+        page.click("#btnDecSendPlay")
+        page.wait_for_function("() => document.getElementById('kpiLayer').textContent === '高清解码完成'", timeout=10000)
+        assert page.locator("#viewPlay").is_visible() is True
+        assert "drop_char.zbp" in page.locator("#postCredit").text_content()
 
         assert console_errors == []
         assert page_errors == []

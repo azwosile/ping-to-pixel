@@ -29,7 +29,7 @@
         <label class="radio-option">
           <input type="radio" name="poolMode" value="danbooru" checked />
           <div>
-            <div id="danbooruPoolLabel" class="radio-title">Danbooru 实时 API (131 角色)</div>
+            <div id="danbooruPoolLabel" class="radio-title">Danbooru 实时 API (204 角色)</div>
             <div class="radio-desc">支持按作品专场筛选与无限随机高分图，需填写下方 HTTPS 跨域代理。</div>
           </div>
         </label>
@@ -97,6 +97,7 @@
         <nav class="segmented" role="tablist" aria-label="功能视图切换">
           <button id="tabPlay" type="button" role="tab" aria-selected="true" class="seg-btn is-active">猜角色</button>
           <button id="tabEncode" type="button" role="tab" aria-selected="false" class="seg-btn">制谱工坊</button>
+          <button id="tabDecode" type="button" role="tab" aria-selected="false" class="seg-btn">解码器</button>
         </nav>
 
         <button id="btnToggleTelemetry" type="button" class="icon-btn" aria-pressed="true">收起 204 遥测</button>
@@ -122,7 +123,7 @@
               <span id="stageRes" class="placard-muted mono">READY</span>
             </div>
             <div class="placard-group">
-              <span id="liveDecayBadge" class="placard-score mono">当前可获 +1000</span>
+              <span id="liveDecayBadge" class="placard-score mono">L1 · 可获 +1600</span>
               <span class="placard-sep">/</span>
               <span id="postCredit" class="placard-muted mono">--</span>
             </div>
@@ -139,7 +140,7 @@
                 下一题 <span class="btn-key mono">Space</span>
               </button>
               <button id="btnPlayStop" type="button" class="btn-secondary" disabled>停止</button>
-              <button id="btnHint" type="button" class="btn-warn" disabled>提示 <span class="mono">-100</span></button>
+              <button id="btnHint" type="button" class="btn-warn" disabled>提示 <span class="mono">-30%</span></button>
               <button id="btnRevealFull" type="button" class="btn-ok hidden">解锁原图</button>
             </div>
 
@@ -196,10 +197,10 @@
             <button id="btnKickRouter" type="button" class="btn-danger-ghost">踢路由器</button>
           </div>
           <select id="selRevealMode" class="field-select" style="width: 100%;" aria-label="显影扫描方式">
-            <option value="scanline" selected>逐行扫描（带扫描光标）</option>
-            <option value="scatter">随机星尘显影</option>
-            <option value="spiral">中心向外扩散</option>
-            <option value="edge_in">边缘向中心收缩（防秒杀）</option>
+            <option value="scanline" selected>逐行扫描（带扫描光标 · ×1.0）</option>
+            <option value="scatter">随机星尘显影（×1.1）</option>
+            <option value="spiral">中心向外扩散（×1.0）</option>
+            <option value="edge_in">边缘向中心收缩（防秒杀 · ×1.25）</option>
           </select>
           <div class="slider-row">
             <div>
@@ -214,6 +215,15 @@
               <div class="slider-label"><span>抖动</span><span id="valJitter" class="slider-val mono">2ms</span></div>
               <input id="rngJitter" type="range" min="0" max="12" step="1" value="2" />
             </div>
+          </div>
+          <div class="live204-group">
+            <label for="selLive204Mode" class="field-label">F12 真实 204 网络流</label>
+            <select id="selLive204Mode" class="field-select" style="width: 100%;">
+              <option value="sw" selected>开启 · 本地 Service Worker 真实 204（推荐）</option>
+              <option value="vps">开启 · 香港 ECS 公网真实 HTTP/2 204</option>
+              <option value="off">关闭 · 仅本地仿真（不发请求）</option>
+            </select>
+            <p class="live204-tip">按 <code>F12</code> → <code>Network</code> 筛选 <code>zbp204</code> 即可实时看到 <code>204 No Content</code>（0 B）延迟瀑布流。</p>
           </div>
         </div>
 
@@ -262,10 +272,11 @@
 
         <div class="workshop-form-grid">
           <div>
-            <div class="enc-preview-box">
+            <div id="encDropZone" class="enc-preview-box" role="button" tabindex="0" aria-label="拖拽或点击上传角色图片">
               <canvas id="encPreview" width="512" height="512"></canvas>
+              <div class="drop-overlay">松开鼠标载入图片</div>
             </div>
-            <span id="encDimLabel" class="enc-dim-label mono">最长边 ≤ 768px</span>
+            <span id="encDimLabel" class="enc-dim-label mono">支持拖拽 / 点击 / Ctrl+V · 最长边 ≤ 768px</span>
           </div>
 
           <div class="form-stack">
@@ -336,6 +347,94 @@
         <textarea id="zbpPreviewBox" readonly rows="12" class="field-textarea mono scroll-thin" placeholder="上传本地图片或点击「随机拉图」，生成可分发的 .zbp 文件..."></textarea>
       </section>
     </div>
+
+    <!-- STANDALONE .ZBP DECODER VIEW -->
+    <div id="viewDecode" class="workshop-layout hidden">
+      <section class="studio-sheet">
+        <div class="sheet-header">
+          <div>
+            <h2 class="section-heading">上传或粘贴 .zbp 解码</h2>
+            <p class="sheet-desc">支持拖入任意 v2 / v3 延迟谱文件，逐块验证 CRC32 并无损还原四层原图。</p>
+          </div>
+        </div>
+
+        <div id="decDropZone" class="drop-zone" role="button" tabindex="0" aria-label="拖拽或点击选择 .zbp 文件">
+          <div class="drop-zone-title">拖拽 .zbp 文件到此处，或点击选择文件</div>
+          <div class="drop-zone-sub">支持经典 v2（C: 延迟序列）与紧凑 v3（S: 十六进制槽位）</div>
+          <input id="decFileInput" type="file" accept=".zbp,.txt" class="hidden" />
+          <div class="drop-overlay">松开鼠标立即解码 .zbp</div>
+        </div>
+
+        <div class="dec-paste-wrap">
+          <div class="dec-paste-head">
+            <label for="decPasteInput" class="field-label" style="margin: 0;">或直接粘贴 .zbp 文本</label>
+            <button id="btnDecParseText" type="button" class="btn-secondary">解析文本</button>
+          </div>
+          <textarea id="decPasteInput" rows="4" class="field-textarea mono scroll-thin" style="min-height: 108px;" placeholder="# ZBP-204 Delay Score v3..."></textarea>
+        </div>
+
+        <div id="decMetaCard" class="dec-meta-card hidden">
+          <div class="dec-meta-grid">
+            <div>
+              <div class="dec-meta-k">文件名</div>
+              <div id="decMetaFile" class="dec-meta-v mono">--</div>
+            </div>
+            <div>
+              <div class="dec-meta-k">协议格式</div>
+              <div id="decMetaFormat" class="dec-meta-v mono">--</div>
+            </div>
+            <div>
+              <div class="dec-meta-k">原图尺寸</div>
+              <div id="decMetaDims" class="dec-meta-v mono">--</div>
+            </div>
+            <div>
+              <div class="dec-meta-k">步长与符号</div>
+              <div id="decMetaStep" class="dec-meta-v mono">--</div>
+            </div>
+            <div class="dec-meta-item-full">
+              <div class="dec-meta-k">正确答案</div>
+              <div class="dec-answer-row">
+                <span id="decMetaAnswer" class="dec-meta-v">已隐藏（防剧透）</span>
+                <button id="btnDecToggleAnswer" type="button" class="btn-secondary" disabled>显示答案</button>
+              </div>
+            </div>
+            <div class="dec-meta-item-full">
+              <div class="dec-meta-k">题目选项</div>
+              <div id="decMetaChoices" class="dec-meta-v">--</div>
+            </div>
+            <div class="dec-meta-item-full">
+              <div class="dec-meta-k">作品与特征标签</div>
+              <div id="decMetaTags" class="dec-meta-v mono">--</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="workshop-footer">
+          <div class="control-group">
+            <button id="btnDecDownloadImg" type="button" class="btn-primary" disabled>下载还原原图</button>
+            <button id="btnDecSendPlay" type="button" class="btn-ok" disabled>送去猜角色试玩</button>
+            <button id="btnDecAddDeck" type="button" class="btn-secondary" disabled>加入本地题池</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="studio-sheet">
+        <div class="sheet-header">
+          <div>
+            <h2 class="section-heading">四层渐进图像还原预览</h2>
+            <p class="sheet-desc">点击下方 L1–L4 任意图层卡片可切换查看对应清晰度解码结果。</p>
+          </div>
+        </div>
+
+        <div class="dec-stage-frame">
+          <div id="decStageEmpty" class="drop-zone-sub">上传或粘贴 .zbp 文件后，此处将显示无损解码图像</div>
+          <img id="decStageImg" class="hidden" alt="解码预览图" />
+        </div>
+        <div id="decStageCaption" class="dec-stage-caption mono">等待解码...</div>
+
+        <div id="decLayersGrid" class="dec-layers-grid"></div>
+      </section>
+    </div>
   </main>
 
   <script src="./assets/js/utils.js"></script>
@@ -343,6 +442,7 @@
   <script src="./assets/js/danbooru.js"></script>
   <script src="./assets/js/engine.js"></script>
   <script src="./assets/js/workshop.js"></script>
+  <script src="./assets/js/decoder.js"></script>
   <script src="./assets/js/app.js"></script>
 </body>
 </html>

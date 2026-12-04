@@ -107,6 +107,29 @@ export default {
     }
 
     const reqUrl = new URL(request.url);
+
+    // Real HTTP 204 No Content timing-modulation endpoint for F12 Network inspection
+    if (reqUrl.pathname === "/zbp204") {
+      if (hasAllowlist && !originAllowed) {
+        return jsonResponse({ error: "Origin not allowed" }, 403, cors, request.method);
+      }
+      const rawDelay = Number(reqUrl.searchParams.get("d") || "0");
+      const delayMs = Number.isFinite(rawDelay) ? Math.max(0, Math.min(400, Math.round(rawDelay))) : 0;
+      if (delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+      return new Response(null, {
+        status: 204,
+        statusText: "No Content",
+        headers: {
+          ...cors,
+          "Cache-Control": "no-store",
+          "X-ZBP-204": "live-edge",
+          "X-ZBP-Delay-Ms": String(delayMs),
+        },
+      });
+    }
+
     const targetParam = reqUrl.searchParams.get("url");
 
     // Check ?url= before requiring non-empty Origin so root healthcheck works without Origin

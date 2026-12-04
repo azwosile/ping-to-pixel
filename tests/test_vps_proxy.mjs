@@ -116,6 +116,17 @@ test("VPS proxy enforces per-IP sliding-window rate limit on proxy requests", as
         // Root healthcheck is exempt from proxy rate limiting
         const hc = await origFetch(`${baseUrl}/`, { headers: { "X-Forwarded-For": "203.0.113.10" } });
         assert.equal(hc.status, 200);
+
+        // /zbp204 uses its own bucket and returns real 204 No Content with empty body
+        const probe = await origFetch(`${baseUrl}/zbp204?l=L1&c=0&slot=1&d=5`, {
+          headers: {
+            Origin: "https://azwosile.github.io",
+            "X-Forwarded-For": "203.0.113.10",
+          },
+        });
+        assert.equal(probe.status, 204);
+        assert.equal((await probe.arrayBuffer()).byteLength, 0);
+        assert.equal(probe.headers.get("access-control-allow-origin"), "https://azwosile.github.io");
       }
     );
   } finally {

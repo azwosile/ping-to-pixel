@@ -305,3 +305,21 @@ test("Upstream network/timeout exception returns CORS-equipped 502", async () =>
     }
   );
 });
+
+test("/zbp204 returns genuine 204 No Content with Origin allowlist and delay clamping", async () => {
+  const okRes = await worker.fetch(
+    makeReq("/zbp204?l=L1&c=0&slot=2&d=10", { origin: "https://alice.github.io" }),
+    { ALLOWED_ORIGINS: "https://alice.github.io" }
+  );
+  assert.equal(okRes.status, 204);
+  assert.equal(okRes.body, null);
+  assert.equal(okRes.headers.get("Access-Control-Allow-Origin"), "https://alice.github.io");
+  assert.equal(okRes.headers.get("X-ZBP-204"), "live-edge");
+  assert.equal(okRes.headers.get("X-ZBP-Delay-Ms"), "10");
+  assert.equal(okRes.headers.get("Cache-Control"), "no-store");
+
+  const blocked = await worker.fetch(makeReq("/zbp204?d=10"), {
+    ALLOWED_ORIGINS: "https://alice.github.io",
+  });
+  assert.equal(blocked.status, 403);
+});

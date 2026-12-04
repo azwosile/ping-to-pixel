@@ -2,14 +2,31 @@
 
 function switchTab(which) {
   const isPlay = which === 'play';
+  const isEncode = which === 'encode';
+  const isDecode = which === 'decode';
   document.getElementById('viewPlay').classList.toggle('hidden', !isPlay);
-  document.getElementById('viewEncode').classList.toggle('hidden', isPlay);
-  document.getElementById('tabPlay').classList.toggle('is-active', isPlay);
-  document.getElementById('tabEncode').classList.toggle('is-active', !isPlay);
-  document.getElementById('tabPlay').setAttribute('aria-selected', String(isPlay));
-  document.getElementById('tabEncode').setAttribute('aria-selected', String(!isPlay));
+  document.getElementById('viewEncode').classList.toggle('hidden', !isEncode);
+  const viewDecode = document.getElementById('viewDecode');
+  if (viewDecode) viewDecode.classList.toggle('hidden', !isDecode);
+
+  const tabs = [
+    ['tabPlay', isPlay],
+    ['tabEncode', isEncode],
+    ['tabDecode', isDecode]
+  ];
+  for (const [id, active] of tabs) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.classList.toggle('is-active', active);
+    el.setAttribute('aria-selected', String(active));
+  }
   const toggleBtn = document.getElementById('btnToggleTelemetry');
   if (toggleBtn) toggleBtn.classList.toggle('hidden', !isPlay);
+}
+
+function registerLive204ServiceWorker() {
+  if (location.protocol === 'file:' || !('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
 function toggleTelemetryRail(forceCollapsed) {
@@ -43,6 +60,8 @@ function saveProxyUrlFromInput(showSavedToast = false) {
 function initAppBindings() {
   document.getElementById('tabPlay').addEventListener('click', () => switchTab('play'));
   document.getElementById('tabEncode').addEventListener('click', () => switchTab('encode'));
+  const tabDecode = document.getElementById('tabDecode');
+  if (tabDecode) tabDecode.addEventListener('click', () => switchTab('decode'));
 
   // Top-bar quick switch between Built-in .zbp and Danbooru Live API
   document.getElementById('btnQuickZbp').addEventListener('click', () => {
@@ -181,7 +200,26 @@ function initAppBindings() {
   });
   document.getElementById('selRevealMode').addEventListener('change', (e) => {
     game.revealMode = e.target.value;
+    if (!game.running && !game.pkg) {
+      game.roundRevealMode = game.revealMode;
+      updateLiveScoreBadge();
+    }
   });
+
+  const selLive204 = document.getElementById('selLive204Mode');
+  if (selLive204) {
+    selLive204.addEventListener('change', (e) => {
+      game.live204Mode = e.target.value;
+      if (game.live204Mode === 'sw') {
+        registerLive204ServiceWorker();
+        showToast('已启用本地 Service Worker 真实 204（按 F12 → Network 筛选 zbp204）', 'cyan');
+      } else if (game.live204Mode === 'vps') {
+        showToast('已启用公网真实 204（向香港 ECS /zbp204 发真实 HTTP/2 204 请求）', 'cyan');
+      } else {
+        showToast('已关闭真实 204 网络探针，仅保留本地仿真', 'amber');
+      }
+    });
+  }
 
   // Proxy URL persistence & default built-in Hong Kong ECS proxy
   try {
@@ -243,7 +281,9 @@ function initAppBindings() {
 
 // ============== Boot: Load roster.json & Lazy-Index zbp_pack/manifest.json ==============
 (async function boot() {
+  registerLive204ServiceWorker();
   initWorkshopBindings();
+  initDecoderBindings();
   initAppBindings();
   drawEmptyEncoderCanvas();
   drawSlotHistogram();

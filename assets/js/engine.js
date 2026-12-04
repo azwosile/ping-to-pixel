@@ -26,7 +26,10 @@ const game = {
   answered: false,
   hintUsed: false,
   currentLayerIdx: 0,
+  layerProgress: 0,
   decodeProgress: 0,
+  decodeCompleted: false,
+  roundRevealMode: 'scanline',
   totalScore: 0,
   streak: 0,
   reqCount: 0,
@@ -40,26 +43,111 @@ const game = {
   mult: 12,
   jitter: 2,
   revealMode: 'scanline',
+  live204Mode: 'sw', // 'sw' (local Service Worker real 204) | 'vps' (remote ECS/Worker /zbp204) | 'off'
+  lastLive204At: 0,
   burstJitterUntil: 0,
   runToken: 0
 };
 
+function emitLive204Probe(layerName, chunkIdx, slot, simDelayMs) {
+  if (game.live204Mode === 'off') return;
+  if (location.protocol === 'file:') return;
+
+  const now = performance.now();
+  const minInterval = game.live204Mode === 'vps' ? 240 : 85;
+  if (now - game.lastLive204At < minInterval) return;
+
+  const clampedDelay = Math.max(5, Math.min(260, Math.round(simDelayMs)));
+  const qs = `l=${encodeURIComponent(layerName)}&c=${chunkIdx}&slot=${slot}&d=${clampedDelay}&t=${Math.floor(now)}`;
+
+  if (game.live204Mode === 'sw') {
+    if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+    game.lastLive204At = now;
+    fetch(`./zbp204?${qs}`, { cache: 'no-store' }).catch(() => {});
+  } else if (game.live204Mode === 'vps') {
+    const base = getConfiguredProxyUrl();
+    if (!base) return;
+    game.lastLive204At = now;
+    fetch(`${base}/zbp204?${qs}`, { mode: 'cors', cache: 'no-store' }).catch(() => {});
+  }
+}
+
+const LAYER_SCORE_TIERS = [
+  { max: 1600, min: 1200 }, // L1: 64px 轮廓盲猜
+  { max: 1050, min: 750 },  // L2: 128px 五官显影
+  { max: 600, min: 360 },   // L3: 256px 细节已明
+  { max: 260, min: 100 }    // L4: 原比例高清保底
+];
+const COMPLETED_BASE_SCORE = 80;
+const HINT_SCORE_FACTOR = 0.7; // -30%
+
 function streakMultiplier(s) {
-  if (s >= 6) return 2.0;
-  if (s >= 3) return 1.5;
-  if (s >= 1) return 1.2;
+  if (s >= 12) return 2.2;
+  if (s >= 8) return 1.8;
+  if (s >= 5) return 1.5;
+  if (s >= 3) return 1.25;
+  if (s >= 2) return 1.1;
   return 1.0;
 }
 
+function formatMultiplier(m) {
+  return Number.isInteger(m * 10) ? m.toFixed(1) : m.toFixed(2);
+}
+
+function revealDifficultyMultiplier(mode) {
+  if (mode === 'edge_in') return 1.25;
+  if (mode === 'scatter') return 1.1;
+  return 1.0;
+}
+
+function currentBaseTierScore(layerIdx = game.currentLayerIdx, layerProg = game.layerProgress, completed = game.decodeCompleted) {
+  if (completed) return COMPLETED_BASE_SCORE;
+  const idx = Math.max(0, Math.min(LAYER_SCORE_TIERS.length - 1, layerIdx));
+  const tier = LAYER_SCORE_TIERS[idx];
+  const p = Math.max(0, Math.min(1, layerProg));
+  return Math.round(tier.max - (tier.max - tier.min) * p);
+}
+
 function currentPotentialScore() {
-  const base = Math.round(1000 - 850 * Math.pow(Math.min(1, Math.max(0, game.decodeProgress)), 0.72));
-  return Math.max(150, base);
+  return currentBaseTierScore(game.currentLayerIdx, game.layerProgress, game.decodeCompleted);
+}
+
+function computeScoreGrade(layerIdx, completed, hintUsed) {
+  if (completed) return { code: 'C', label: '高清保底' };
+  if (layerIdx <= 0) return hintUsed ? { code: 'S', label: '极速锁定' } : { code: 'SSS', label: '盲猜瞬杀' };
+  if (layerIdx === 1) return hintUsed ? { code: 'A', label: '精准识别' } : { code: 'S', label: '极速锁定' };
+  if (layerIdx === 2) return hintUsed ? { code: 'B', label: '稳健命中' } : { code: 'A', label: '精准识别' };
+  return { code: 'B', label: '稳健命中' };
+}
+
+function computeRoundScoreBreakdown() {
+  const base = currentPotentialScore();
+  const diffMult = revealDifficultyMultiplier(game.roundRevealMode);
+  const streakMult = streakMultiplier(game.streak);
+  const hintMult = game.hintUsed ? HINT_SCORE_FACTOR : 1.0;
+  const total = Math.max(40, Math.round(base * diffMult * streakMult * hintMult));
+  const grade = computeScoreGrade(game.currentLayerIdx, game.decodeCompleted, game.hintUsed);
+  return { base, diffMult, streakMult, hintMult, total, grade };
+}
+
+function updateLiveScoreBadge() {
+  const el = document.getElementById('liveDecayBadge');
+  if (!el) return;
+  if (game.answered) {
+    el.textContent = '已结算';
+    return;
+  }
+  const { total } = computeRoundScoreBreakdown();
+  const tierLabel = game.decodeCompleted
+    ? '保底'
+    : (LAYER_SPECS[Math.min(game.currentLayerIdx, LAYER_SPECS.length - 1)]?.name || 'L1');
+  el.textContent = `${tierLabel} · 可获 +${total}${game.hintUsed ? ' (-30%)' : ''}`;
 }
 
 function updateScoreHUD() {
   document.getElementById('kpiTotalScore').textContent = String(game.totalScore);
   document.getElementById('kpiStreak').textContent = `🔥 ${game.streak}`;
-  document.getElementById('kpiMultBadge').textContent = `×${streakMultiplier(game.streak).toFixed(1)}`;
+  document.getElementById('kpiMultBadge').textContent = `×${formatMultiplier(streakMultiplier(game.streak))}`;
 }
 
 function syncSeriesFilterState() {
@@ -431,7 +519,8 @@ function unlockHint() {
   const el = document.getElementById('simTagHint');
   el.textContent = `提示: ${hintText}`;
   el.classList.add('is-unlocked');
-  showToast('已解锁 1 条线索（本题结算 -100 分）', 'amber');
+  updateLiveScoreBadge();
+  showToast('已解锁 1 条线索（本题得分 ×0.7）', 'amber');
 }
 
 function handleAnswer(selected, clickedBtn) {
@@ -440,9 +529,8 @@ function handleAnswer(selected, clickedBtn) {
   document.getElementById('btnHint').disabled = true;
   document.getElementById('liveDecayBadge').textContent = '已结算';
   const correct = selected === game.pkg.meta.answer;
-  const rawScore = currentPotentialScore();
-  const mult = streakMultiplier(game.streak);
-  const gained = correct ? Math.max(50, Math.round(rawScore * mult) - (game.hintUsed ? 100 : 0)) : 0;
+  const breakdown = computeRoundScoreBreakdown();
+  const gained = correct ? breakdown.total : 0;
 
   document.querySelectorAll('.choice-card').forEach((b) => {
     b.disabled = true;
@@ -458,13 +546,19 @@ function handleAnswer(selected, clickedBtn) {
 
   const banner = document.getElementById('resultBanner');
   banner.classList.remove('hidden', 'is-correct', 'is-wrong');
-  const layerName = (LAYER_SPECS[Math.min(game.currentLayerIdx, 3)] || LAYER_SPECS[0]).name;
+  const layerName = game.decodeCompleted
+    ? '高清保底'
+    : (LAYER_SPECS[Math.min(game.currentLayerIdx, 3)] || LAYER_SPECS[0]).name;
   if (correct) {
     game.totalScore += gained;
     game.streak++;
+    const factors = [`基础 ${breakdown.base}`];
+    if (breakdown.diffMult > 1) factors.push(`难度 ×${formatMultiplier(breakdown.diffMult)}`);
+    if (breakdown.streakMult > 1) factors.push(`连胜 ×${formatMultiplier(breakdown.streakMult)}`);
+    if (breakdown.hintMult < 1) factors.push('提示 ×0.7');
     banner.classList.add('is-correct');
-    banner.textContent = `抢答成功！${layerName} 阶段命中「${game.pkg.meta.answer}」，+${gained} 分 (×${mult.toFixed(1)})`;
-    showToast(`答对了！+${gained} 分`, 'emerald');
+    banner.textContent = `[${breakdown.grade.code} ${breakdown.grade.label}] ${layerName} 命中「${game.pkg.meta.answer}」· ${factors.join(' · ')} = +${gained} 分`;
+    showToast(`${breakdown.grade.code} ${breakdown.grade.label}！+${gained} 分`, 'emerald');
   } else {
     game.streak = 0;
     banner.classList.add('is-wrong');
@@ -606,8 +700,12 @@ async function runProgressive204Decode(pkg) {
   game.pkg = pkg;
   game.running = true;
   game.answered = false;
+  game.hintUsed = false;
   game.currentLayerIdx = 0;
+  game.layerProgress = 0;
   game.decodeProgress = 0;
+  game.decodeCompleted = false;
+  game.roundRevealMode = game.revealMode;
   game.reqCount = 0;
   game.headerBytes = 0;
   game.crcOk = 0;
@@ -624,7 +722,7 @@ async function runProgressive204Decode(pkg) {
   updateCrcHUD();
   document.getElementById('layerBar').style.width = '0%';
   document.getElementById('stageRes').textContent = 'READY';
-  document.getElementById('liveDecayBadge').textContent = '当前可获 +1000';
+  updateLiveScoreBadge();
   drawSlotHistogram();
   renderQuizChoices();
 
@@ -636,6 +734,8 @@ async function runProgressive204Decode(pkg) {
     if (token !== game.runToken) return;
     const layer = pkg.layers[li];
     game.currentLayerIdx = li;
+    game.layerProgress = 0;
+    updateLiveScoreBadge();
     document.getElementById('kpiLayer').textContent = `${layer.name} · 解码中`;
     document.getElementById('kpiHuffSave').textContent = `哈夫曼 -${layer.savedPct.toFixed(1)}%`;
     updateLadderUI(li, completedLayers);
@@ -752,14 +852,16 @@ async function runProgressive204Decode(pkg) {
       }
 
       game.decodeProgress = doneSymsAll / Math.max(1, totalSymsAll);
+      game.layerProgress = chunksDoneInLayer / Math.max(1, totalChunks);
       if (lastChunkInfo) {
         playSymbolTone(lastChunkInfo.slot);
         pushWaterfall(lastChunkInfo.layerName, lastChunkInfo.ci, lastChunkInfo.symIdx, lastChunkInfo.delay, lastChunkInfo.slot, lastChunkInfo.retry);
+        emitLive204Probe(lastChunkInfo.layerName, lastChunkInfo.ci, lastChunkInfo.slot, lastChunkInfo.delay);
       }
       document.getElementById('kpiHeaderBurn').textContent = `Header: ${(game.headerBytes / 1024).toFixed(1)} KB`;
       updateCrcHUD();
       document.getElementById('layerBar').style.width = `${Math.min(100, game.decodeProgress * 100)}%`;
-      document.getElementById('liveDecayBadge').textContent = game.answered ? '已结算' : `当前可获 +${currentPotentialScore()}`;
+      updateLiveScoreBadge();
       drawSlotHistogram();
 
       if (rev && pxOrder && pixelsAdvanced) {
@@ -805,9 +907,12 @@ async function runProgressive204Decode(pkg) {
   if (token === game.runToken) {
     game.running = false;
     game.activeReveal = null;
+    game.layerProgress = 1;
+    game.decodeCompleted = true;
     document.getElementById('btnPlayStop').disabled = true;
     document.getElementById('kpiLayer').textContent = '高清解码完成';
     document.getElementById('layerBar').style.width = '100%';
+    updateLiveScoreBadge();
     updateLadderUI(-1, completedLayers);
   }
 }
@@ -848,6 +953,9 @@ function prepareRoundReset(layerStatusText) {
   game.activeReveal = null;
   game.answered = false;
   game.hintUsed = false;
+  game.currentLayerIdx = 0;
+  game.layerProgress = 0;
+  game.decodeCompleted = false;
   document.getElementById('btnHint').disabled = true;
   document.getElementById('btnPlayStop').disabled = true;
   document.getElementById('resultBanner').classList.add('hidden');

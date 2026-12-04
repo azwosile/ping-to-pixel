@@ -101,28 +101,32 @@ export function createProxyHandler(options = {}) {
   const nowFn = options.now || (() => Date.now());
   const workerFetch = options.workerFetch || ((req, env) => worker.fetch(req, env));
 
-  // Sliding-window rate limit map: ip -> number[] timestamps (ms)
+  // Sliding-window rate limit maps: ip -> number[] timestamps (ms)
   const hitsByIp = new Map();
+  const zbp204HitsByIp = new Map();
+  const zbp204LimitPerMin = Number.isFinite(options.zbp204LimitPerMin)
+    ? options.zbp204LimitPerMin
+    : Number(process.env.ZBP204_LIMIT_PER_MIN ?? 600);
   // Bounded LRU cache: targetUrl -> { status, headers: Array<[string,string]>, body: Buffer, expiresAt: number }
   const cache = new Map();
   let cacheBytes = 0;
 
-  function checkRateLimit(ip) {
-    if (!(rateLimitPerMin > 0)) return { ok: true, retryAfter: 0 };
+  function checkBucketRateLimit(map, ip, limit) {
+    if (!(limit > 0)) return { ok: true, retryAfter: 0 };
     const now = nowFn();
     const cutoff = now - 60_000;
-    const arr = hitsByIp.get(ip) || [];
+    const arr = map.get(ip) || [];
     const recent = arr.filter((t) => t > cutoff);
-    if (recent.length >= rateLimitPerMin) {
-      hitsByIp.set(ip, recent);
+    if (recent.length >= limit) {
+      map.set(ip, recent);
       const retryAfter = Math.max(1, Math.ceil((recent[0] + 60_000 - now) / 1000));
       return { ok: false, retryAfter };
     }
     recent.push(now);
-    hitsByIp.set(ip, recent);
-    if (hitsByIp.size > 4096) {
-      for (const [k, list] of hitsByIp) {
-        if (list.length === 0 || list[list.length - 1] <= cutoff) hitsByIp.delete(k);
+    map.set(ip, recent);
+    if (map.size > 4096) {
+      for (const [k, list] of map) {
+        if (list.length === 0 || list[list.length - 1] <= cutoff) map.delete(k);
       }
     }
     return { ok: true, retryAfter: 0 };
@@ -166,11 +170,14 @@ export function createProxyHandler(options = {}) {
     const origin = typeof req.headers.origin === "string" ? req.headers.origin : "";
     const reqUrl = new URL(req.url || "/", "http://127.0.0.1");
     const targetParam = reqUrl.searchParams.get("url");
+    const isZbp204 = reqUrl.pathname === "/zbp204";
 
-    // Apply per-IP rate limiting only on actual proxy requests (?url=...)
-    if (targetParam && method !== "OPTIONS") {
+    // Apply per-IP rate limiting on proxy requests (?url=...) and /zbp204 probes
+    if ((targetParam || isZbp204) && method !== "OPTIONS") {
       const ip = extractClientIp(req, trustProxy);
-      const rl = checkRateLimit(ip);
+      const rl = isZbp204
+        ? checkBucketRateLimit(zbp204HitsByIp, ip, zbp204LimitPerMin)
+        : checkBucketRateLimit(hitsByIp, ip, rateLimitPerMin);
       if (!rl.ok) {
         const headers = {
           "Content-Type": "application/json; charset=utf-8",
