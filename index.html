@@ -14,7 +14,7 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="./assets/style.css?v=20261204e" />
+  <link rel="stylesheet" href="./assets/style.css?v=20261204f" />
 </head>
 <body>
   <div id="toastBox" class="toast-box" aria-live="polite"></div>
@@ -33,40 +33,24 @@
           <input type="radio" name="poolMode" value="zbp" />
           <div>
             <div id="zbpPoolLabel" class="radio-title">内置 / 本地 .zbp 题池 (0 题)</div>
-            <div class="radio-desc">零配置即开即玩，按需懒加载单题延迟谱，不依赖外网代理。</div>
+            <div class="radio-desc">按需懒加载预置与本地导入的延迟谱题包，支持完全离线游玩。</div>
           </div>
         </label>
 
         <label class="radio-option">
           <input type="radio" name="poolMode" value="danbooru" checked />
           <div>
-            <div id="danbooruPoolLabel" class="radio-title">Danbooru 实时 API (204 角色)</div>
-            <div class="radio-desc">支持按 36 部作品专场筛选与无限随机高分图，需使用下方 HTTPS 跨域代理。</div>
+            <div id="danbooruPoolLabel" class="radio-title">Danbooru (204 角色)</div>
+            <div class="radio-desc">支持按 36 部作品专场筛选与无限随机高分单人立绘。</div>
           </div>
         </label>
-      </div>
-
-      <div class="p2p-prefs-section">
-        <div id="proxyGuideCallout" class="proxy-guide-callout hidden">
-          已切至 Danbooru 模式。如使用自建香港 ECS，可填 <code>https://47-243-160-24.sslip.io</code> 或自己的 <code>https://xxx.duckdns.org</code>。
-        </div>
-        <label for="inpWorkerUrl" class="field-label">Danbooru 跨域代理地址（香港 ECS / Cloudflare Worker）</label>
-        <div class="proxy-input-row">
-          <input id="inpWorkerUrl" type="url" class="field-input mono" placeholder="https://47-243-160-24.sslip.io" />
-          <button id="btnTestProxy" type="button" class="btn-secondary">测试连通</button>
-          <button id="btnResetProxy" type="button" class="btn-secondary" title="恢复内置默认香港 ECS 代理">恢复默认</button>
-        </div>
-        <div id="proxyTestStatus" class="proxy-status"></div>
-        <p class="proxy-tip">
-          自动保存在本地浏览器。GitHub Pages 运行在 HTTPS 下，代理地址也必须为 <code>https://</code>，并在服务端 <code>ALLOWED_ORIGINS</code> 中放行当前站点来源。
-        </p>
       </div>
 
       <div class="p2p-prefs-section">
         <div class="toggle-row">
           <div>
             <div class="radio-title">解锁 PG-13 (rating: g + s)</div>
-            <div class="radio-desc">包含全年龄与轻度敏感图，严格屏蔽 q / e 评级（仅影响 Danbooru 实时模式，自动记忆）。</div>
+            <div class="radio-desc">包含全年龄与轻度敏感图，严格屏蔽 q / e 评级（仅影响 Danbooru 模式，自动记忆）。</div>
           </div>
           <input id="chkPg13" type="checkbox" checked />
         </div>
@@ -98,16 +82,12 @@
     <div class="masthead-inner">
       <div class="brand-block">
         <h1 class="brand-title">Ping2Pixel</h1>
-        <p id="headerPoolStatus" class="brand-sub">正在初始化题库...</p>
       </div>
 
-      <!-- Quick Pool Switch (Built-in .zbp <-> Danbooru Live API) -->
+      <!-- Quick Pool Switch (Built-in .zbp <-> Danbooru) -->
       <div id="quickPoolSwitch" class="segmented" role="group" aria-label="快捷切换题源模式">
-        <button id="btnQuickZbp" type="button" class="seg-btn is-active" aria-pressed="true">内置 .zbp</button>
-        <button id="btnQuickDanbooru" type="button" class="seg-btn" aria-pressed="false">
-          <span id="quickProxyDot" class="proxy-dot" aria-hidden="true"></span>
-          <span>Danbooru 实时</span>
-        </button>
+        <button id="btnQuickZbp" type="button" class="seg-btn" aria-pressed="false">内置 .zbp</button>
+        <button id="btnQuickDanbooru" type="button" class="seg-btn is-active-accent" aria-pressed="true">Danbooru</button>
       </div>
 
       <div class="masthead-actions">
@@ -244,7 +224,6 @@
             <label for="selLive204Mode" class="field-label">F12 真实 204 网络流</label>
             <select id="selLive204Mode" class="field-select" style="width: 100%;">
               <option value="sw" selected>开启 · 本地 Service Worker 真实 204（推荐）</option>
-              <option value="vps">开启 · 香港 ECS 公网真实 HTTP/2 204</option>
               <option value="off">关闭 · 仅本地仿真（不发请求）</option>
             </select>
             <p class="live204-tip">按 <code>F12</code> → <code>Network</code> 筛选 <code>zbp204</code> 即可实时看到 <code>204 No Content</code>（0 B）延迟瀑布流。</p>
@@ -461,12 +440,12 @@
     </div>
   </main>
 
-  <script src="./assets/js/utils.js?v=20261204e"></script>
-  <script src="./assets/js/codec.js?v=20261204e"></script>
-  <script src="./assets/js/danbooru.js?v=20261204e"></script>
-  <script src="./assets/js/engine.js?v=20261204e"></script>
-  <script src="./assets/js/workshop.js?v=20261204e"></script>
-  <script src="./assets/js/decoder.js?v=20261204e"></script>
-  <script src="./assets/js/app.js?v=20261204e"></script>
+  <script src="./assets/js/utils.js?v=20261204f"></script>
+  <script src="./assets/js/codec.js?v=20261204f"></script>
+  <script src="./assets/js/danbooru.js?v=20261204f"></script>
+  <script src="./assets/js/engine.js?v=20261204f"></script>
+  <script src="./assets/js/workshop.js?v=20261204f"></script>
+  <script src="./assets/js/decoder.js?v=20261204f"></script>
+  <script src="./assets/js/app.js?v=20261204f"></script>
 </body>
 </html>

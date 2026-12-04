@@ -67,21 +67,6 @@ function toggleTelemetryRail(forceCollapsed) {
   }
 }
 
-function saveProxyUrlFromInput(showSavedToast = false) {
-  const inp = document.getElementById('inpWorkerUrl');
-  if (!inp) return;
-  const val = inp.value.trim();
-  try {
-    localStorage.setItem('zbp_worker_url', val);
-  } catch (_) {}
-  const guide = document.getElementById('proxyGuideCallout');
-  if (guide && val) guide.classList.add('hidden');
-  updatePoolHeader();
-  if (showSavedToast) {
-    showToast(val ? '已保存 Danbooru 跨域代理地址' : '已清空代理地址', 'emerald');
-  }
-}
-
 function openSettingsModal() {
   const modal = document.getElementById('settingsModal');
   if (!modal) return;
@@ -129,12 +114,12 @@ function initAppBindings() {
   onEl('tabEncode', 'click', () => switchTab('encode'));
   onEl('tabDecode', 'click', () => switchTab('decode'));
 
-  // Top-bar quick switch between Built-in .zbp and Danbooru Live API
+  // Top-bar quick switch between Built-in .zbp and Danbooru
   onEl('btnQuickZbp', 'click', () => {
     setPoolMode('zbp', { toast: true });
   });
   onEl('btnQuickDanbooru', 'click', () => {
-    setPoolMode('danbooru', { openProxyGuideIfEmpty: true, toast: true });
+    setPoolMode('danbooru', { toast: true });
   });
 
   // Collapsible 204 Telemetry Side Rail
@@ -164,20 +149,6 @@ function initAppBindings() {
       showToast(enabled ? 'Danbooru 已启用全年龄 + PG-13 (g + s)' : 'Danbooru 已切至严格全年龄 (仅 rating: g)', 'cyan');
     });
   }
-
-  // Restore default built-in Hong Kong ECS proxy
-  onEl('btnResetProxy', 'click', () => {
-    const inp = document.getElementById('inpWorkerUrl');
-    if (!inp) return;
-    inp.value = DEFAULT_PROXY_URL;
-    saveProxyUrlFromInput(false);
-    const statusEl = document.getElementById('proxyTestStatus');
-    if (statusEl) {
-      statusEl.className = 'proxy-status';
-      statusEl.textContent = '已恢复内置默认香港 ECS 代理地址，可点击「测试连通」验证';
-    }
-    showToast('已恢复默认香港 ECS 代理地址', 'emerald');
-  });
 
   // Reset current score & streak
   onEl('btnResetScore', 'click', () => {
@@ -316,45 +287,11 @@ function initAppBindings() {
       if (game.live204Mode === 'sw') {
         registerLive204ServiceWorker();
         showToast('已启用本地 Service Worker 真实 204（按 F12 → Network 筛选 zbp204）', 'cyan');
-      } else if (game.live204Mode === 'vps') {
-        showToast('已启用公网真实 204（向香港 ECS /zbp204 发真实 HTTP/2 204 请求）', 'cyan');
       } else {
         showToast('已关闭真实 204 网络探针，仅保留本地仿真', 'amber');
       }
     });
   }
-
-  // Proxy URL persistence & default built-in Hong Kong ECS proxy
-  try {
-    const savedWorker = localStorage.getItem('zbp_worker_url');
-    document.getElementById('inpWorkerUrl').value = savedWorker === null ? DEFAULT_PROXY_URL : savedWorker;
-  } catch (_) {
-    document.getElementById('inpWorkerUrl').value = DEFAULT_PROXY_URL;
-  }
-
-  document.getElementById('inpWorkerUrl').addEventListener('input', () => saveProxyUrlFromInput(false));
-  document.getElementById('inpWorkerUrl').addEventListener('change', () => saveProxyUrlFromInput(true));
-
-  document.getElementById('btnTestProxy').addEventListener('click', async () => {
-    const btn = document.getElementById('btnTestProxy');
-    const statusEl = document.getElementById('proxyTestStatus');
-    const url = document.getElementById('inpWorkerUrl').value.trim();
-    saveProxyUrlFromInput(false);
-    btn.disabled = true;
-    btn.textContent = '检测中...';
-    statusEl.className = 'proxy-status';
-    statusEl.textContent = '正在向代理发送健康检查...';
-    const result = await testProxyConnection(url);
-    btn.disabled = false;
-    btn.textContent = '测试连通';
-    statusEl.className = `proxy-status ${result.ok ? 'is-ok' : 'is-err'}`;
-    statusEl.textContent = result.message;
-    if (result.ok) {
-      showToast('代理连通正常，已就绪', 'emerald');
-    } else {
-      showToast('代理连通检测未通过', 'rose');
-    }
-  });
 
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
@@ -406,19 +343,19 @@ function initAppBindings() {
   drawSlotHistogram();
 
   drawCanvasMessage([
-    { text: '点击「下一题」或按 Space 开始 204 零载荷显影', y: 248, color: '#e2e8f0', font: '15px sans-serif' },
-    { text: '1-4 / A-D 抢答 · H 解锁提示 · 顶栏可一键切换 Danbooru 实时模式', y: 278, color: '#94a3b8', font: '13px sans-serif' }
+    { text: '点击 下一题 或者 点按Space', y: 266, color: '#edf2f8', font: '600 26px "PingFang SC", "Microsoft YaHei UI", sans-serif' }
   ]);
 
   if (location.protocol === 'file:') {
     game.poolMode = 'zbp';
     drawCanvasMessage([
       { text: '当前为 file:// 离线打开模式，已自动切换至 .zbp 题池', y: 228, color: '#fcd34d', font: '15px sans-serif' },
-      { text: '请点击右上角「设置 → 批量导入本地 .zbp 文件」开始游玩', y: 258, color: '#e2e8f0', font: '13px sans-serif' },
+      { text: '请点击右上角「设置 → 导入本地 .zbp 文件」开始游玩', y: 258, color: '#e2e8f0', font: '13px sans-serif' },
       { text: '或通过本地 HTTP 服务启动: python -m http.server', y: 288, color: '#94a3b8', font: '12px monospace' }
     ]);
     showToast('检测到 file:// 打开，请在「设置」导入 .zbp 或改用 python -m http.server', 'amber');
   } else {
+    game.poolMode = 'danbooru';
     try {
       const rr = await fetch('./roster.json', { cache: 'no-store' });
       if (rr.ok) {
@@ -441,9 +378,6 @@ function initAppBindings() {
           }));
           game.zbpDeck = buildBalancedDeck(items, (x) => x.cp, (x) => x.id);
           game.zbpPtr = 0;
-          // Default to built-in .zbp pack for instant zero-latency start; top bar switches to Danbooru in 1 click
-          game.poolMode = 'zbp';
-          prefetchNextZbp();
         }
       }
     } catch (_) {}
@@ -454,4 +388,5 @@ function initAppBindings() {
   syncSeriesFilterState();
   updateScoreHUD();
   updatePoolHeader();
+  window.__bootReady = true;
 })();

@@ -65,13 +65,7 @@ def make_png_bytes(width=128, height=128, color=(60, 180, 220)) -> bytes:
 
 
 def wait_for_boot(page):
-    page.wait_for_function(
-        """() => {
-            const st = document.getElementById('headerPoolStatus')?.textContent || '';
-            return !st.includes('正在初始化');
-        }""",
-        timeout=15000,
-    )
+    page.wait_for_function("() => window.__bootReady === true", timeout=15000)
 
 
 # ==================== 1. HTTP Boot & file:// Boot ====================
@@ -91,10 +85,14 @@ def test_http_boot_loads_roster_manifest_and_cp_balancing(browser, http_base_url
                 rosterLen: ROSTER.length,
                 deckLen: game.zbpDeck.length,
                 poolMode: game.poolMode,
-                zbpChecked: document.querySelector('input[name="poolMode"][value="zbp"]').checked,
+                danbooruChecked: document.querySelector('input[name="poolMode"][value="danbooru"]').checked,
                 seriesDisabled: document.getElementById('selSeriesFilter').disabled,
                 danbooruLabel: document.getElementById('danbooruPoolLabel').textContent,
                 zbpLabel: document.getElementById('zbpPoolLabel').textContent,
+                quickDanText: document.getElementById('btnQuickDanbooru').textContent.trim(),
+                hasHeaderStatus: document.getElementById('headerPoolStatus') !== null,
+                hasWorkerInput: document.getElementById('inpWorkerUrl') !== null,
+                hasVps204Opt: document.querySelector('#selLive204Mode option[value="vps"]') !== null,
                 cps: game.zbpDeck.map(x => x.cp),
                 emiliaFallback: resolveRosterCp('爱蜜莉雅 (Emilia)', 'pack'),
                 btnStopText: document.getElementById('btnPlayStop').textContent.trim(),
@@ -103,11 +101,15 @@ def test_http_boot_loads_roster_manifest_and_cp_balancing(browser, http_base_url
 
         assert state["rosterLen"] == 204
         assert state["deckLen"] == 24
-        assert state["poolMode"] == "zbp"
-        assert state["zbpChecked"] is True
-        assert state["seriesDisabled"] is True
+        assert state["poolMode"] == "danbooru"
+        assert state["danbooruChecked"] is True
+        assert state["seriesDisabled"] is False
         assert "204 角色" in state["danbooruLabel"]
         assert "24 题" in state["zbpLabel"]
+        assert state["quickDanText"] == "Danbooru"
+        assert state["hasHeaderStatus"] is False
+        assert state["hasWorkerInput"] is False
+        assert state["hasVps204Opt"] is False
         assert state["btnStopText"] == "停止"
         assert all(cp and cp not in ("pack", "local", "other") for cp in state["cps"])
         assert state["emiliaFallback"] == "rezero"
@@ -134,7 +136,6 @@ def test_file_protocol_boot_defaults_to_zbp_with_guidance(browser):
                 poolMode: game.poolMode,
                 zbpChecked: document.querySelector('input[name="poolMode"][value="zbp"]').checked,
                 seriesDisabled: document.getElementById('selSeriesFilter').disabled,
-                headerStatus: document.getElementById('headerPoolStatus').textContent,
                 toastText: document.getElementById('toastBox').textContent,
             })"""
         )
@@ -142,10 +143,9 @@ def test_file_protocol_boot_defaults_to_zbp_with_guidance(browser):
         assert state["poolMode"] == "zbp"
         assert state["zbpChecked"] is True
         assert state["seriesDisabled"] is True
-        assert "file://" in state["headerStatus"]
-        assert "设置" in state["headerStatus"]
-        assert "python -m http.server" in state["headerStatus"]
         assert "file://" in state["toastText"]
+        assert "设置" in state["toastText"]
+        assert "python -m http.server" in state["toastText"]
     finally:
         context.close()
 
@@ -157,6 +157,7 @@ def test_full_gameplay_hint_reveal_stop_and_arq_telemetry(browser, http_base_url
     try:
         page.goto(f"{http_base_url}/index.html", wait_until="domcontentloaded")
         wait_for_boot(page)
+        page.click("#btnQuickZbp")
 
         # Configure gentle speed (lanes=8, mult=1) so potential score is steady during UI click
         page.evaluate(
@@ -334,9 +335,10 @@ def test_high_speed_frame_budget_and_mid_decode_race_and_fe02_retry(browser, htt
         page.route("**/zbp_pack/*.zbp", zbp_route)
         page.goto(f"{http_base_url}/index.html", wait_until="domcontentloaded")
         wait_for_boot(page)
+        page.click("#btnQuickZbp")
 
         # Trigger failed fetch on item 0 (or retry whichever failed first)
-        # Note boot prefetched item 0; reset zbpPtr=0 & fail next fetch explicitly
+        # Note switching to zbp prefetched item 0; reset zbpPtr=0 & fail next fetch explicitly
         fail_once["done"] = False
         page.evaluate(
             """() => {
@@ -438,6 +440,7 @@ def test_danbooru_non_array_json_error_clears_stale_pkg(browser, http_base_url):
         wait_for_boot(page)
 
         # First load a valid zbp quiz so game.pkg is non-null
+        page.click("#btnQuickZbp")
         page.click("#btnPlayStart")
         page.wait_for_function("() => !!game.pkg && document.querySelectorAll('.choice-card').length === 4", timeout=10000)
 
@@ -750,60 +753,32 @@ def test_workshop_upload_clears_stale_meta_validates_shuffles_downloads_and_play
 def test_quick_danbooru_toggle_proxy_check_and_collapsible_telemetry(browser, http_base_url):
     context, page, console_errors, page_errors = new_page_with_error_tracking(browser, block_external_cdn=False)
     try:
-        page.route(
-            "https://proxy.example.test/",
-            lambda route: route.fulfill(
-                status=200,
-                content_type="application/json",
-                headers={"Access-Control-Allow-Origin": "*"},
-                body=json.dumps({"ok": True}),
-            ),
-        )
         page.goto(f"{http_base_url}/index.html", wait_until="domcontentloaded")
         wait_for_boot(page)
 
-        # Starts in zbp mode with built-in default sslip.io proxy pre-filled
-        assert page.evaluate("() => game.poolMode") == "zbp"
-        assert page.locator("#inpWorkerUrl").input_value() == "https://47-243-160-24.sslip.io"
-        assert "is-ready" in (page.locator("#quickProxyDot").get_attribute("class") or "")
-        assert page.locator("#btnQuickZbp").get_attribute("aria-pressed") == "true"
-        assert page.locator("#btnQuickDanbooru").get_attribute("aria-pressed") == "false"
-
-        # 1. With built-in proxy already present, 1 click switches straight to Danbooru without opening modal
-        page.click("#btnQuickDanbooru")
+        # 1. Starts in Danbooru mode by default, desensitized (no exposed proxy inputs or header status line)
         assert page.evaluate("() => game.poolMode") == "danbooru"
+        assert page.locator("#btnQuickDanbooru").text_content().strip() == "Danbooru"
+        assert page.locator("#btnQuickDanbooru").get_attribute("aria-pressed") == "true"
+        assert page.locator("#btnQuickZbp").get_attribute("aria-pressed") == "false"
         assert page.locator("#selSeriesFilter").is_disabled() is False
-        assert page.locator("#settingsModal").is_visible() is False
+        assert page.locator("#headerPoolStatus").count() == 0
+        assert page.locator("#inpWorkerUrl").count() == 0
+        assert page.locator("#btnTestProxy").count() == 0
+        assert page.locator("#btnResetProxy").count() == 0
+        assert page.locator('#selLive204Mode option[value="vps"]').count() == 0
+        assert page.locator("#selLive204Mode option").count() == 2
 
-        # 2. If user clears proxy URL, clicking quick Danbooru opens settings guide
-        page.click("#btnOpenSettings")
-        page.fill("#inpWorkerUrl", "")
-        page.click("#btnCloseSettings")
-        page.click("#btnQuickZbp")
-        page.click("#btnQuickDanbooru")
-        assert page.evaluate("() => game.poolMode") == "danbooru"
-        assert page.locator("#settingsModal").is_visible() is True
-        assert page.locator("#proxyGuideCallout").is_visible() is True
-
-        # 3. Fill custom proxy URL & test connection -> succeeds and lights ready indicator
-        page.fill("#inpWorkerUrl", "https://proxy.example.test")
-        page.click("#btnTestProxy")
-        page.wait_for_function(
-            "() => document.getElementById('proxyTestStatus').textContent.includes('代理连通正常')",
-            timeout=5000,
-        )
-        assert "is-ready" in (page.locator("#quickProxyDot").get_attribute("class") or "")
-        page.click("#btnCloseSettings")
-
-        # 4. Quick switch back to zbp and then back to danbooru (modal stays closed)
+        # 2. Quick switch to zbp disables series filter, and back to Danbooru re-enables it without opening drawer
         page.click("#btnQuickZbp")
         assert page.evaluate("() => game.poolMode") == "zbp"
         assert page.locator("#selSeriesFilter").is_disabled() is True
         page.click("#btnQuickDanbooru")
         assert page.evaluate("() => game.poolMode") == "danbooru"
+        assert page.locator("#selSeriesFilter").is_disabled() is False
         assert page.locator("#settingsModal").is_visible() is False
 
-        # 4. Collapsible 204 telemetry side rail & Light/Dark theme persistence
+        # 3. Collapsible 204 telemetry side rail & Light/Dark theme persistence
         assert page.locator("#telemetryRail").is_visible() is True
         page.click("#btnToggleTelemetry")
         assert page.locator("#telemetryRail").is_visible() is False
@@ -831,10 +806,8 @@ def test_quick_danbooru_toggle_proxy_check_and_collapsible_telemetry(browser, ht
             page.click("#btnCloseSettings")
             assert page.locator("#settingsModal").is_visible() is False
 
-        # Verify Settings drawer internal actions: Reset Proxy, PG-13 persistence, Settings Theme, Reset Score
+        # Verify Settings drawer internal actions: PG-13 persistence, Settings Theme, Reset Score (no proxy UI)
         page.click("#btnOpenSettings")
-        page.click("#btnResetProxy")
-        assert page.locator("#inpWorkerUrl").input_value() == "https://47-243-160-24.sslip.io"
         page.uncheck("#chkPg13")
         assert page.evaluate("() => localStorage.getItem('ping2pixel_pg13')") == "0"
         page.check("#chkPg13")

@@ -36,7 +36,7 @@
 | `FE-06` | `assets/js/app.js`, `decoder.js` | 重复导入同名 `.zbp` 导致题池重复。 | **已完成**：按 `id`（`local:<fileName>`）去重覆盖。 |
 | `FE-07` | `assets/js/workshop.js` | 工坊上传缺异常/重置、选项未校验去重洗牌、下载前缀错位、不支持拖拽。 | **已完成**：全部修复并新增拖拽/点击/`Ctrl+V` 粘贴上传与构建格式绑定。 |
 | `FE-08` | `assets/js/app.js` | 解锁原图后 `#kpiLayer` 不更新且无异常保护。 | **已完成**：同步更新 HUD 为 `原比例高清` 并增加 `try/catch`。 |
-| `FE-09` | `index.html`, `assets/style.css`, `app.js` | 单文件近两千行、强依赖 Tailwind CDN、`file://` 离线退化、设置缺少持久化与易被广告拦截器误杀 `.modal-backdrop`。 | **已完成**：拆分为零构建纯手写模块（无外部 CDN）、上线白天/黑夜双主题、抗拦截右侧设置抽屉、PG-13/主题/代理持久化与 `file://` 离线引导。 |
+| `FE-09` | `index.html`, `assets/style.css`, `app.js` | 单文件近两千行、强依赖 Tailwind CDN、`file://` 离线退化、设置缺少持久化与易被广告拦截器误杀 `.modal-backdrop`。 | **已完成**：拆分为零构建纯手写模块（无外部 CDN）、上线白天/黑夜双主题、抗拦截脱敏右侧设置抽屉、PG-13/主题持久化与 `file://` 离线引导。 |
 | `FE-10` | `assets/js/engine.js` | `edge_in` 防秒杀显影细节与计分/提示区分度偏低。 | **已完成**：保持 L1 糊底渐进锐化（Q5bA）；上线 L1–L4 悬殊阶梯计分 + 显影难度倍率 + 评级算式，以及噪声过滤后的单条中文线索提示（`-30%`）。 |
 | `FE-11` | `assets/js/decoder.js`, `index.html` | 独立 `.zbp` 解码器、顶栏 Danbooru 一键切换、可折叠 204 遥测栏。 | **已完成**：已全部上线并通过 Playwright E2E 验证。 |
 | `FE-12` | 待规划 | 本地历史战绩统计与错题复盘、挑战链接分享、五声音阶/多音色 Web Audio、真暂停状态机。 | **归入后续演进方案**（见第二部分）。 |

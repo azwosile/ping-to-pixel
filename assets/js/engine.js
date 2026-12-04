@@ -53,33 +53,24 @@ const game = {
   mult: 12,
   jitter: 2,
   revealMode: 'scanline',
-  live204Mode: 'sw', // 'sw' (local Service Worker real 204) | 'vps' (remote ECS/Worker /zbp204) | 'off'
+  live204Mode: 'sw', // 'sw' (local Service Worker real 204) | 'off'
   lastLive204At: 0,
   burstJitterUntil: 0,
   runToken: 0
 };
 
 function emitLive204Probe(layerName, chunkIdx, slot, simDelayMs) {
-  if (game.live204Mode === 'off') return;
+  if (game.live204Mode !== 'sw') return;
   if (location.protocol === 'file:') return;
+  if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return;
 
   const now = performance.now();
-  const minInterval = game.live204Mode === 'vps' ? 240 : 85;
-  if (now - game.lastLive204At < minInterval) return;
+  if (now - game.lastLive204At < 85) return;
 
   const clampedDelay = Math.max(5, Math.min(260, Math.round(simDelayMs)));
   const qs = `l=${encodeURIComponent(layerName)}&c=${chunkIdx}&slot=${slot}&d=${clampedDelay}&t=${Math.floor(now)}`;
-
-  if (game.live204Mode === 'sw') {
-    if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return;
-    game.lastLive204At = now;
-    fetch(`./zbp204?${qs}`, { cache: 'no-store' }).catch(() => {});
-  } else if (game.live204Mode === 'vps') {
-    const base = getConfiguredProxyUrl();
-    if (!base) return;
-    game.lastLive204At = now;
-    fetch(`${base}/zbp204?${qs}`, { mode: 'cors', cache: 'no-store' }).catch(() => {});
-  }
+  game.lastLive204At = now;
+  fetch(`./zbp204?${qs}`, { cache: 'no-store' }).catch(() => {});
 }
 
 const LAYER_SCORE_TIERS = [
@@ -166,13 +157,12 @@ function syncSeriesFilterState() {
   const isZbp = game.poolMode === 'zbp';
   sel.disabled = isZbp;
   sel.title = isZbp
-    ? '当前为 .zbp 题池模式，作品筛选仅在 Danbooru 实时 API 模式下可用'
+    ? '当前为 .zbp 题池模式，作品筛选仅在 Danbooru 模式下可用'
     : '筛选作品专场（仅 Danbooru 模式）';
 }
 
 function syncQuickPoolToggle() {
   const isZbp = game.poolMode === 'zbp';
-  const hasProxy = Boolean(getConfiguredProxyUrl());
 
   const zbpRadio = document.querySelector('input[name="poolMode"][value="zbp"]');
   const danRadio = document.querySelector('input[name="poolMode"][value="danbooru"]');
@@ -181,7 +171,6 @@ function syncQuickPoolToggle() {
 
   const btnZbp = document.getElementById('btnQuickZbp');
   const btnDan = document.getElementById('btnQuickDanbooru');
-  const dot = document.getElementById('quickProxyDot');
 
   if (btnZbp) {
     btnZbp.classList.toggle('is-active', isZbp);
@@ -190,64 +179,32 @@ function syncQuickPoolToggle() {
   if (btnDan) {
     btnDan.classList.toggle('is-active-accent', !isZbp);
     btnDan.setAttribute('aria-pressed', String(!isZbp));
-    btnDan.title = hasProxy
-      ? '一键切换至 Danbooru 实时抽图（代理已配置）'
-      : '切换至 Danbooru 实时抽图（尚未配置代理，点击将打开配置指引）';
-  }
-  if (dot) {
-    dot.classList.toggle('is-ready', hasProxy);
+    btnDan.title = '一键切换至 Danbooru 模式';
   }
 }
 
 function updatePoolHeader() {
-  const el = document.getElementById('headerPoolStatus');
-  const hasProxy = Boolean(getConfiguredProxyUrl());
-  if (game.poolMode === 'zbp') {
-    if (location.protocol === 'file:' && game.zbpDeck.length === 0) {
-      el.textContent = 'file:// 本地模式 · 请在「设置」导入 .zbp 或改用 python -m http.server';
-    } else {
-      el.textContent = `内置 / 本地 .zbp 题池 (${game.zbpDeck.length} 题 · 按需懒加载)`;
-    }
-  } else {
-    const filtered = getFilteredRoster();
-    el.textContent = `Danbooru 实时 API (${filtered.length} 角色${hasProxy ? ' · 代理已就绪' : ' · 未配代理'})`;
-  }
   const zbpLabel = document.getElementById('zbpPoolLabel');
   const danLabel = document.getElementById('danbooruPoolLabel');
   if (zbpLabel) zbpLabel.textContent = `内置 / 本地 .zbp 题池 (${game.zbpDeck.length} 题)`;
-  if (danLabel) danLabel.textContent = `Danbooru 实时 API (${ROSTER.length} 角色)`;
+  if (danLabel) danLabel.textContent = `Danbooru (${ROSTER.length} 角色)`;
   syncQuickPoolToggle();
 }
 
-function setPoolMode(mode, { openProxyGuideIfEmpty = false, toast = false } = {}) {
+function setPoolMode(mode, { toast = false } = {}) {
   const next = mode === 'danbooru' ? 'danbooru' : 'zbp';
   const changed = game.poolMode !== next;
   game.poolMode = next;
   syncSeriesFilterState();
   updatePoolHeader();
+  if (next === 'zbp') prefetchNextZbp();
 
-  if (next === 'danbooru') {
-    const hasProxy = Boolean(getConfiguredProxyUrl());
-    if (!hasProxy && openProxyGuideIfEmpty) {
-      const guide = document.getElementById('proxyGuideCallout');
-      if (guide) guide.classList.remove('hidden');
-      if (typeof openSettingsModal === 'function') openSettingsModal();
-      else {
-        const modal = document.getElementById('settingsModal');
-        if (modal) modal.classList.remove('hidden');
-      }
-      const inp = document.getElementById('inpWorkerUrl');
-      if (inp) {
-        setTimeout(() => inp.focus(), 40);
-      }
-      showToast('已切换至 Danbooru 模式，请填写 HTTPS 代理地址（如香港 ECS）', 'amber');
-      return;
+  if (toast && changed) {
+    if (next === 'danbooru') {
+      showToast('已切换至 Danbooru 模式，点击「下一题」或按 Space 开始', 'cyan');
+    } else {
+      showToast(`已切换至内置 .zbp 题池 (${game.zbpDeck.length} 题)`, 'cyan');
     }
-    if (toast && changed) {
-      showToast('已切换至 Danbooru 实时 API，按 Space 或点击「下一题」抽图', 'cyan');
-    }
-  } else if (toast && changed) {
-    showToast(`已切换至内置 .zbp 题池 (${game.zbpDeck.length} 题)`, 'cyan');
   }
 }
 
@@ -1064,10 +1021,10 @@ async function drawNextRandomQuiz() {
     game.loading = false;
     document.getElementById('btnPlayStart').disabled = false;
     document.getElementById('kpiLayer').textContent = '拉取失败';
-    setChoicesGridMessage('Danbooru 拉取失败，请检查代理配置或点顶栏切回内置 .zbp 题池');
+    setChoicesGridMessage('Danbooru 拉取失败，请稍后重试或点击顶栏切至内置 .zbp 题池');
     drawCanvasMessage([
       { text: `连接受限: ${err.message.slice(0, 48)}`, y: 242, color: '#fda4af', font: '15px sans-serif' },
-      { text: '点击右上角「设置」填写 HTTPS 代理，或切回内置 .zbp 题池', y: 272, color: '#cbd5e1', font: '13px sans-serif' }
+      { text: '请稍后重试，或点击顶栏切回内置 .zbp 题池', y: 272, color: '#cbd5e1', font: '13px sans-serif' }
     ]);
     showToast(err.message, 'rose');
   }

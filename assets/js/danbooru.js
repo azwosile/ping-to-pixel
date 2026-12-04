@@ -16,7 +16,7 @@ const CLEAN_VISUAL_TAGS = new Set([
 ]);
 
 function getConfiguredProxyUrl() {
-  return (document.getElementById('inpWorkerUrl')?.value || '').trim().replace(/\/+$/, '');
+  return DEFAULT_PROXY_URL.replace(/\/+$/, '');
 }
 
 function wrapWithWorker(targetUrl) {
@@ -46,37 +46,6 @@ function pickRankWeightedPost(valid) {
   const ranked = [...valid].sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 30);
   const weights = ranked.map((_, i) => 1 / Math.pow(i + 3, 0.7));
   return weightedPick(ranked, weights);
-}
-
-async function testProxyConnection(rawUrl) {
-  const base = (rawUrl || '').trim().replace(/\/+$/, '');
-  if (!base) {
-    return { ok: false, message: '请先输入 https:// 开头的代理地址' };
-  }
-  let parsed;
-  try {
-    parsed = new URL(base);
-  } catch (_) {
-    return { ok: false, message: '代理地址格式无效，请以 https:// 开头' };
-  }
-  if (location.protocol === 'https:' && parsed.protocol !== 'https:') {
-    return { ok: false, message: '当前网页运行在 HTTPS 下，代理必须使用 https://（否则会被浏览器拦截）' };
-  }
-  const t0 = performance.now();
-  try {
-    const resp = await fetch(`${base}/`, { mode: 'cors', cache: 'no-store' });
-    const dt = Math.round(performance.now() - t0);
-    if (!resp.ok) {
-      return { ok: false, message: `代理返回 HTTP ${resp.status}（请检查 ALLOWED_ORIGINS 是否包含 ${location.origin}）` };
-    }
-    const data = await resp.json().catch(() => null);
-    if (data && data.ok === true) {
-      return { ok: true, message: `代理连通正常 (${dt}ms)，可以立即切换 Danbooru 实时模式` };
-    }
-    return { ok: true, message: `端点可访问 (HTTP ${resp.status}, ${dt}ms)` };
-  } catch (err) {
-    return { ok: false, message: `连接失败：${err.message}（请检查 HTTPS 证书、安全组 443 及 CORS 设置）` };
-  }
 }
 
 async function fetchRandomDanbooruFemaleImage(charObj) {
@@ -115,7 +84,7 @@ async function fetchRandomDanbooruFemaleImage(charObj) {
     if (!imgResp.ok) throw new Error(`CDN HTTP ${imgResp.status}`);
     bmp = await createImageBitmap(await imgResp.blob());
   } catch (fetchErr) {
-    throw new Error(`图片 CDN 跨域受限或加载失败，请在右上角「设置」中配置跨域代理（自建 VPS / CF Worker）或切至内置 .zbp 题池 (${fetchErr.message})`);
+    throw new Error(`图片加载受限或网络异常，请稍后重试或切至内置 .zbp 题池 (${fetchErr.message})`);
   }
 
   const maxEdge = 768;
