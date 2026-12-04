@@ -14,20 +14,21 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="./assets/style.css?v=20261204d" />
+  <link rel="stylesheet" href="./assets/style.css?v=20261204e" />
 </head>
 <body>
   <div id="toastBox" class="toast-box" aria-live="polite"></div>
 
-  <!-- Settings Modal -->
-  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-    <div class="modal-card scroll-thin">
-      <div class="modal-head">
-        <h2 id="settingsTitle" class="section-heading">题源与跨域代理设置</h2>
+  <!-- Settings Side Drawer (non-adblock class names, works across all browsers & extensions) -->
+  <aside id="settingsModal" class="p2p-prefs-shell hidden" aria-hidden="true" aria-labelledby="settingsTitle">
+    <div class="p2p-prefs-panel scroll-thin">
+      <div class="p2p-prefs-head">
+        <h2 id="settingsTitle" class="section-heading">偏好与题源设置</h2>
         <button id="btnCloseSettings" type="button" class="icon-btn" aria-label="关闭设置">关闭</button>
       </div>
 
-      <div class="modal-section">
+      <div class="p2p-prefs-section">
+        <div class="field-label">当前题源模式</div>
         <label class="radio-option">
           <input type="radio" name="poolMode" value="zbp" />
           <div>
@@ -40,19 +41,20 @@
           <input type="radio" name="poolMode" value="danbooru" checked />
           <div>
             <div id="danbooruPoolLabel" class="radio-title">Danbooru 实时 API (204 角色)</div>
-            <div class="radio-desc">支持按作品专场筛选与无限随机高分图，需填写下方 HTTPS 跨域代理。</div>
+            <div class="radio-desc">支持按 36 部作品专场筛选与无限随机高分图，需使用下方 HTTPS 跨域代理。</div>
           </div>
         </label>
       </div>
 
-      <div class="modal-section">
+      <div class="p2p-prefs-section">
         <div id="proxyGuideCallout" class="proxy-guide-callout hidden">
-          已切至 Danbooru 模式。如使用香港 ECS 公网 IP，可将 IP 中的点换成短横线配 Caddy 自动 HTTPS，例如 <code>https://47-242-12-34.sslip.io</code>，或使用 <code>https://xxx.duckdns.org</code>。
+          已切至 Danbooru 模式。如使用自建香港 ECS，可填 <code>https://47-243-160-24.sslip.io</code> 或自己的 <code>https://xxx.duckdns.org</code>。
         </div>
         <label for="inpWorkerUrl" class="field-label">Danbooru 跨域代理地址（香港 ECS / Cloudflare Worker）</label>
         <div class="proxy-input-row">
           <input id="inpWorkerUrl" type="url" class="field-input mono" placeholder="https://47-243-160-24.sslip.io" />
           <button id="btnTestProxy" type="button" class="btn-secondary">测试连通</button>
+          <button id="btnResetProxy" type="button" class="btn-secondary" title="恢复内置默认香港 ECS 代理">恢复默认</button>
         </div>
         <div id="proxyTestStatus" class="proxy-status"></div>
         <p class="proxy-tip">
@@ -60,25 +62,36 @@
         </p>
       </div>
 
-      <div class="modal-section">
+      <div class="p2p-prefs-section">
         <div class="toggle-row">
           <div>
             <div class="radio-title">解锁 PG-13 (rating: g + s)</div>
-            <div class="radio-desc">包含全年龄与轻度敏感图，严格屏蔽 q / e 评级。</div>
+            <div class="radio-desc">包含全年龄与轻度敏感图，严格屏蔽 q / e 评级（仅影响 Danbooru 实时模式，自动记忆）。</div>
           </div>
           <input id="chkPg13" type="checkbox" checked />
         </div>
       </div>
 
-      <div class="modal-actions-row">
+      <div class="p2p-prefs-section">
+        <div class="toggle-row">
+          <div>
+            <div class="radio-title">界面外观主题</div>
+            <div class="radio-desc">一键切换白天冷银画廊与黑夜暗室显影，示波器与画布同步换肤。</div>
+          </div>
+          <button id="btnSettingsTheme" type="button" class="btn-secondary">切换为暗夜</button>
+        </div>
+      </div>
+
+      <div class="p2p-prefs-actions">
         <label class="btn-secondary">
           导入本地 .zbp 文件
           <input id="zbpFileInput" type="file" accept=".zbp,.txt" multiple class="hidden" />
         </label>
         <button id="btnClearHistory" type="button" class="btn-secondary">清空已玩记录</button>
+        <button id="btnResetScore" type="button" class="btn-secondary">重置积分连胜</button>
       </div>
     </div>
-  </div>
+  </aside>
 
   <!-- Single-Line Editorial Masthead -->
   <header class="masthead">
@@ -112,7 +125,7 @@
 
         <button id="btnToggleTelemetry" type="button" class="icon-btn" aria-pressed="true">收起 204 遥测</button>
         <button id="btnThemeToggle" type="button" class="icon-btn" aria-pressed="false" title="切换白天 / 黑夜模式">暗夜</button>
-        <button id="btnOpenSettings" type="button" class="icon-btn" title="题源与代理设置">设置</button>
+        <button id="btnOpenSettings" type="button" class="icon-btn" aria-expanded="false" aria-controls="settingsModal" title="打开偏好与题源设置">设置</button>
       </div>
     </div>
   </header>
@@ -448,12 +461,12 @@
     </div>
   </main>
 
-  <script src="./assets/js/utils.js?v=20261204d"></script>
-  <script src="./assets/js/codec.js?v=20261204d"></script>
-  <script src="./assets/js/danbooru.js?v=20261204d"></script>
-  <script src="./assets/js/engine.js?v=20261204d"></script>
-  <script src="./assets/js/workshop.js?v=20261204d"></script>
-  <script src="./assets/js/decoder.js?v=20261204d"></script>
-  <script src="./assets/js/app.js?v=20261204d"></script>
+  <script src="./assets/js/utils.js?v=20261204e"></script>
+  <script src="./assets/js/codec.js?v=20261204e"></script>
+  <script src="./assets/js/danbooru.js?v=20261204e"></script>
+  <script src="./assets/js/engine.js?v=20261204e"></script>
+  <script src="./assets/js/workshop.js?v=20261204e"></script>
+  <script src="./assets/js/decoder.js?v=20261204e"></script>
+  <script src="./assets/js/app.js?v=20261204e"></script>
 </body>
 </html>

@@ -823,13 +823,31 @@ def test_quick_danbooru_toggle_proxy_check_and_collapsible_telemetry(browser, ht
         page.click("#btnThemeToggle")
         assert page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "light"
 
-        # Settings button works across Play, Workshop, and Decoder tabs in both themes
+        # Settings drawer works across Play, Workshop, and Decoder tabs + internal controls work
         for tab_id in ("#tabPlay", "#tabEncode", "#tabDecode", "#tabPlay"):
             page.click(tab_id)
             page.click("#btnOpenSettings")
             assert page.locator("#settingsModal").is_visible() is True
             page.click("#btnCloseSettings")
             assert page.locator("#settingsModal").is_visible() is False
+
+        # Verify Settings drawer internal actions: Reset Proxy, PG-13 persistence, Settings Theme, Reset Score
+        page.click("#btnOpenSettings")
+        page.click("#btnResetProxy")
+        assert page.locator("#inpWorkerUrl").input_value() == "https://47-243-160-24.sslip.io"
+        page.uncheck("#chkPg13")
+        assert page.evaluate("() => localStorage.getItem('ping2pixel_pg13')") == "0"
+        page.check("#chkPg13")
+        assert page.evaluate("() => localStorage.getItem('ping2pixel_pg13')") == "1"
+        page.evaluate("() => { game.totalScore = 1500; game.streak = 4; updateScoreHUD(); }")
+        page.click("#btnResetScore")
+        assert page.locator("#kpiTotalScore").text_content().strip() == "0"
+        assert page.locator("#kpiStreak").text_content().strip() == "🔥 0"
+        page.click("#btnSettingsTheme")
+        assert page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "dark"
+        page.click("#btnSettingsTheme")
+        assert page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "light"
+        page.click("#btnCloseSettings")
 
         # 5. Smart hint algorithm filters noisy tags and emits only ONE concise clue (never series + multi-tag dump)
         hint_check = page.evaluate(

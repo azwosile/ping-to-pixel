@@ -231,8 +231,11 @@ function setPoolMode(mode, { openProxyGuideIfEmpty = false, toast = false } = {}
     if (!hasProxy && openProxyGuideIfEmpty) {
       const guide = document.getElementById('proxyGuideCallout');
       if (guide) guide.classList.remove('hidden');
-      const modal = document.getElementById('settingsModal');
-      if (modal) modal.classList.remove('hidden');
+      if (typeof openSettingsModal === 'function') openSettingsModal();
+      else {
+        const modal = document.getElementById('settingsModal');
+        if (modal) modal.classList.remove('hidden');
+      }
       const inp = document.getElementById('inpWorkerUrl');
       if (inp) {
         setTimeout(() => inp.focus(), 40);

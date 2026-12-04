@@ -1,76 +1,71 @@
-# Ping2Pixel（ZBP-204）项目交接与视频介绍手册
+# Ping2Pixel（ZBP-204）工程与运维交接文档（HANDOFF）
 
-> **一句话定位**：**响应体严格 `0 B`（HTTP `204 No Content`），只靠毫秒级延迟，也能把二次元角色一步步画出来**——集原理演示、抢答猜角色、拖拽制谱与 `.zbp` 无损解码于一体的零构建趣味 Web 项目。
->
-> - **在线体验**：https://azwosile.github.io/ping-to-pixel/
-> - **代码仓库**：https://github.com/azwosile/ping-to-pixel
-> - **关联文档**：[使用指南 README.md](./README.md) · [33 项审查台账与演进路线 ROADMAP.md](./ROADMAP.md)
-
----
-
-## 1. 核心技术梗（视频科普核心素材）
-
-1. **零载荷延迟调制（HTTP `204 No Content`）**：
-   - 将图片编码为 4 层渐进 WebP（`L1 64px → L2 128px → L3 256px → L4 原比例 ≤768px`），每 64 B 分块附带 **CRC32** 校验，拆为 4-bit 符号（`0–15`）。
-   - 统计每层符号频率并执行**哈夫曼零延迟重映射**（最高频符号映射到 `0ms` 槽位），降低整体耗时。
-   - 服务端仅等待对应槽位毫秒后返回 **`HTTP 204 No Content`（响应体严格 `0 B`）**，客户端通过测量往返时间还原字节流。
-2. **F12 可实拍真实 `204` 流**：
-   - 默认经本地 Service Worker（`sw.js`）拦截 `./zbp204` 返回真实 `HTTP 204`；也可切至香港 ECS 公网端点 `/zbp204` 观测跨公网 `HTTP/2 204`。
-   - **演示方式**：按 `F12` → `Network` → 筛选框输入 `zbp204` → 开题，即可拍到满屏 `204` 状态码、`0 B` 响应体与毫秒级瀑布条。
-3. **信道抖动与诚实 ARQ 遥测**：
-   - 支持调节并发（`8–64`）、倍速（`1x–30x`，16ms 帧预算不卡顿）、抖动（`0–12ms`），点「踢路由器」注入 1.8s 突发抖动。
-   - CRC 校验失败触发最多 4 次指数退避重传，耗尽后启用兜底防卡死，并如实独立统计 `CRC OK · ARQ · Fallback`（不造假计数）。
-4. **双格式 `.zbp` 延迟谱**：
-   - 同时兼容经典 **v2**（逗号毫秒 `C:<ms>`）与紧凑 **v3**（十六进制 `S:<hex>`，体积缩减约 78%），全链路严格校验行序、MIME、映射表全排列与逐块 CRC32。
+> 本文档记录仓库最新结构、线上部署与运维命令、兼容性不变量及自动化验证基线，便于项目维护与后续交接。
+> - 项目对外宣传介绍见 [PROJECT_INTRO.md](./PROJECT_INTRO.md)
+> - 快速使用指南见 [README.md](./README.md)
+> - 历史审查台账与后续演进路线见 [ROADMAP.md](./ROADMAP.md)
 
 ---
 
-## 2. 全功能亮点速览
+## 1. 当前仓库文件全景
 
-| 模块 | 核心能力 |
+| 路径 | 职责与现状 |
 | :--- | :--- |
-| **视觉与双主题** | 纯手写零依赖 CSS（无 Tailwind CDN，断网双击 `file://` 也能完整渲染）；支持**白天冷银画廊 / 黑夜暗室显影**一键切换并自动记忆，示波器与画布同步换肤；右侧 204 遥测栏支持一键折叠，切换沉浸猜角色视图。 |
-| **高区分度阶梯计分** | 按清晰度层独立分值池：`L1 (1600→1200)`、`L2 (1050→750)`、`L3 (600→360)`、`L4 (260→100)`、完成保底 `80`；叠加显影难度系数（`edge_in ×1.25`、`scatter ×1.1`，开局锁定防刷分）+ 连胜阶梯（最高 `×2.2`）+ `SSS / S / A / B / C` 评级与算式展示。 |
-| **4 种显影模式** | `scanline`（逐行扫描 + 光标）、`scatter`（随机星尘）、`spiral`（中心扩散）、`edge_in`（边缘向中心收缩防秒杀）；采用 L1 缓存友好的 4096 桶计数排序，`768×768` 像素重排 `< 10ms`。 |
-| **克制单条线索提示** | 按 `H` 或点「提示」仅给 **1 条清洗后的中文线索**（如 `特征 · 绿发`），源头过滤 `hair_between_eyes` 等噪声词，得分按 `×0.7`（-30%）折算，不再把作品与多标签打包剧透。 |
-| **双题源一键切换** | 顶栏常驻 **「内置 `.zbp` ⇄ Danbooru 实时」** 开关：内置 24 题按需懒加载秒开；Danbooru 实时模式内置 **恰好 `204` 位实测验活角色（36 部作品）**，按作品均衡防连抽，并基于发色/发型/瞳色/同作品加权生成高相似干扰项。 |
-| **制谱工坊（Encoder）** | 支持**拖拽图片到预览框 / 点击选图 / `Ctrl+V` 粘贴**或随机拉图；自动校验选项非空去重与洗牌，一键生成并下载 v3/v2 `.zbp` 或直接试玩。 |
-| **独立解码器（Decoder）** | 支持拖拽或粘贴任意 `.zbp` 文件，逐块验 CRC32、防剧透隐藏/展开答案、查看 `L1–L4` 逐层缩略图与字节/省时统计、下载还原原图，或一键送去猜角色试玩 / 加入本地题池。 |
+| `index.html` | 零构建纯静态主页面（无外部 CDN），含猜角色、制谱工坊、独立解码器三视图、顶栏 Danbooru 快捷开关、暗夜/白天防闪白初始化与抗拦截右侧设置抽屉（资源带 `?v=20261204e` 缓存版本号） |
+| `assets/style.css` | 纯手写 CSS 语义变量体系，完整支持白天冷银画廊与黑夜暗室显影双主题（断网 `file://` 亦可完整渲染） |
+| `assets/js/utils.js` | Toast、Fisher-Yates 洗牌、CRC32、Base64 UTF-8、Web Audio、`FALLBACK_ROSTER`、均衡出题与相似干扰项算法 |
+| `assets/js/codec.js` | ZBP-204 v2/v3 编码、序列化、严格格式与逐块 CRC32 校验（`parseZBP` / `decodeLayerInstant`） |
+| `assets/js/danbooru.js` | Danbooru API 拉取、默认代理 `DEFAULT_PROXY_URL`、代理连通检测 `testProxyConnection` 与精确视觉特征白名单 `CLEAN_VISUAL_TAGS` |
+| `assets/js/engine.js` | 显影引擎（4096 桶计数排序 `< 10ms`、16ms 帧预算）、L1–L4 阶梯计分/评级、单条智能中文提示、亮/暗双色示波器、诚实 ARQ 遥测与 F12 真实 `204` 探针 |
+| `assets/js/workshop.js` | 制谱工坊（拖拽/点击/`Ctrl+V` 粘贴/随机拉图、选项去重洗牌、按构建格式导出 v3/v2 `.zbp` 与立即试玩） |
+| `assets/js/decoder.js` | 独立 `.zbp` 解码器（拖拽/上传/粘贴解码、CRC32 校验、防剧透答案切换、L1–L4 逐层缩略图预览、下载原图、送去试玩/加入本地题池） |
+| `assets/js/app.js` | 应用控制器、模块级异常隔离启动、设置抽屉与 `localStorage` 持久化（代理、主题、PG-13）、快捷键与 Service Worker 注册 |
+| `sw.js` | 轻量 Service Worker，仅拦截同源 `./zbp204` 并延迟返回真实 `HTTP 204 No Content（0 B）` |
+| `roster.json` | **204 位经实测验活的二次元女角色、覆盖 36 部作品**，前后端共享 |
+| `zbp_pack/` | 24 份向后兼容 v2 `512×512` `.zbp` 文件与补全元数据后的 `manifest.json` |
+| `build_danbooru_zbp_pack.py` | Python 离线批处理制谱脚本（仅依赖 `pillow`），含 429/5xx 指数退避、平衡递补、RGBA 暗底合成与增量原子写 manifest |
+| `cloudflare-worker/worker.js` | 代理安全策略单一事实源（`ALLOWED_ORIGINS`、分域名路径白名单、防重定向、`/zbp204` 实时端点） |
+| `vps-proxy/` | 自建海外 VPS 零依赖 Node 20 代理（`server.mjs` 直接复用 `worker.js`，叠加单 IP 限流与 64 MB 内存 LRU 缓存）及 `Caddyfile.example`、`ping2pixel-proxy.service` |
+| `tests/` | `test_zbp_codec_and_pack.py`、`test_frontend_e2e.py`、`test_worker.mjs`、`test_vps_proxy.mjs` |
+| `.nojekyll` | 禁用 GitHub Pages Jekyll 处理，加速纯静态部署 |
 
 ---
 
-## 3. 仓库架构与部署说明
+## 2. 线上部署与香港 ECS 运维速查
 
-### 3.1 目录全景
-- **前端（零构建纯静态）**：`index.html`、`assets/style.css`、`assets/js/`（`utils.js`、`codec.js`、`danbooru.js`、`engine.js`、`workshop.js`、`decoder.js`、`app.js`）、`sw.js`、`.nojekyll`。
-- **题库与制谱工具**：`roster.json`（204 角色 / 36 作品）、`zbp_pack/`（24 份向后兼容 v2 `.zbp` + `manifest.json`）、`build_danbooru_zbp_pack.py`（Python 离线批处理，含 429 重试与 RGBA 暗底合成）。
-- **安全代理与部署**：`cloudflare-worker/worker.js`（核心安全规则单一事实源）与 `vps-proxy/`（`server.mjs` 零依赖 Node 20 代理 + `Caddyfile.example` + `ping2pixel-proxy.service`）。
-- **自动化测试**：`tests/test_zbp_codec_and_pack.py`、`tests/test_frontend_e2e.py`（Playwright Chromium）、`tests/test_worker.mjs`、`tests/test_vps_proxy.mjs`。
+- **GitHub Pages**：仓库 `azwosile/ping-to-pixel` 的 `main` 分支根目录，线上地址 https://azwosile.github.io/ping-to-pixel/ 。
+- **香港阿里云 ECS 代理（Ubuntu 22.04）**：
+  - 公网 HTTPS 入口：`https://47-243-160-24.sslip.io`（已写入 `assets/js/danbooru.js` 默认值 `DEFAULT_PROXY_URL`）。
+  - 内部服务：`systemd` 托管 `ping2pixel-proxy.service`，仅监听 `127.0.0.1:8787`，`ALLOWED_ORIGINS=https://azwosile.github.io`，由 Caddy 自动申请并续期 Let's Encrypt 证书。
+  - **常用运维命令**：
+    ```bash
+    # 更新 ECS 代理代码并重启
+    sudo git -C /opt/ping-to-pixel pull --ff-only
+    sudo systemctl restart ping2pixel-proxy
 
-### 3.2 线上部署架构（0 域名成本）
-- **静态托管**：GitHub Pages（`https://azwosile.github.io/ping-to-pixel/`），免流量费且自带 HTTPS。
-- **实时抽图与公网 204 代理**：香港阿里云 ECS（Ubuntu 22.04）+ `sslip.io` 免注册域名（`https://47-243-160-24.sslip.io`，已内置网页默认值）+ Caddy 自动 HTTPS + `systemd` 守护本地 `127.0.0.1:8787`。
-- **安全防盗刷基线**：强制 `ALLOWED_ORIGINS=https://azwosile.github.io`、分域名路径白名单（仅 Danbooru `/posts*.json` 与 CDN `/data|original|sample/`）、拦截 30x 外跳与敏感头、单 IP 滑动窗口限流（代理 120 次/分，`/zbp204` 600 次/分）+ 64 MB 内存 LRU 缓存。
-
----
-
-## 4. 视频介绍分镜建议（2–3 分钟高能演示路线）
-
-1. **0:00–0:20｜反差开场（Hook）**：打开网页，抛出悬念——「如果服务器每次只返回 `0 字节`（HTTP 204），怎么把二次元立绘传给浏览器？」
-2. **0:20–0:55｜F12 实锤 `204` 瀑布流**：按 `F12 → Network` 过滤 `zbp204`，点击「下一题」，左右同屏展示**画布渐进显影**与 **F12 一排排 `204 / 0 B` 延迟条**，顺手点一次「踢路由器」展示抖动与 ARQ 重传。
-3. **0:55–1:30｜糊图抢答与计分爽点**：切至 `edge_in`（防秒杀 ×1.25），在 L1/L2 糊图阶段按 `1–4` 抢答，展示 `[SSS 盲猜瞬杀]` 结算算式；再演示按 `H` 解锁单条中文提示（`-30%`）与点「解锁原图」。
-4. **1:30–2:00｜一键 Danbooru 实时抽图 + 双主题**：演示顶栏一键切换「Danbooru 实时（204 角色 / 36 作品）」，切个作品专场抽一张新图，顺手切换**白天画廊 / 黑夜显影**与折叠 204 遥测栏。
-5. **2:00–2:35｜制谱工坊 + 解码器闭环**：切到「制谱工坊」直接**拖一张本地图进预览框**，生成 v3 `.zbp`（展示体积与哈夫曼省时）；再把导出的 `.zbp` 拖进「解码器」，点击 `L1–L4` 逐层看清晰度变化并还原原图。
-6. **2:35–2:50｜工程收尾**：一镜带过纯静态零构建 + GitHub Pages + 香港 ECS 代理架构与全量自动化测试，引导观众扫码/点链接直接开玩。
+    # 验活与状态排查
+    curl -s https://47-243-160-24.sslip.io/ && echo
+    sudo systemctl status ping2pixel-proxy caddy --no-pager -l
+    ```
+  - **安全组要求**：仅放行入方向 `TCP 22`、`TCP 80`、`TCP 443`，切勿将 `8787` 暴露至公网。
 
 ---
 
-## 5. 自动化验证命令（实测全部通过）
+## 3. 兼容性与安全不变量
+
+1. **预置 24 题包零回归**：`zbp_pack/quiz_01..24_*.zbp` 保持原文件内容不变，v2 与 v3 `.zbp` 文件均可被前端猜角色引擎、独立解码器及 Python 验证器无损解析。
+2. **开箱即用与离线兜底**：HTTP/HTTPS 下首次打开默认进入内置 `.zbp` 模式（零等待、不依赖代理在线），点顶栏一键切至 Danbooru 实时模式；`file://` 双击自动切至 `.zbp` 模式并给出离线导入引导，且无任何外部 CDN 依赖。
+3. **XSS 与代理安全边界**：所有外部 `.zbp` 元数据与瀑布流渲染严格禁止 `innerHTML`；代理严格校验 `Origin`、域名+路径白名单、无端口/无凭证、`redirect: "manual"` 与非 2xx 不缓存；设置抽屉采用 `.p2p-prefs-shell` / `.p2p-prefs-panel` 避开常见广告/弹窗拦截规则误伤。
+4. **缓存一致性**：更新 `assets/style.css` 或 `assets/js/*.js` 后同步递增 `index.html` 中的 `?v=...` 版本号，防止 GitHub Pages `max-age=600` 引发资源版本错配。
+
+---
+
+## 4. 自动化验证基线
 
 ```bash
-# 1. 编解码、204 角色库、24 题包兼容、制谱脚本及 Playwright 全流程 E2E
+# Python 离线编解码/制谱集成测试 + Playwright Chromium 全链路 E2E（21 passed）
 pytest -v tests/test_zbp_codec_and_pack.py tests/test_frontend_e2e.py
 
-# 2. Cloudflare Worker 与 VPS 代理安全策略、/zbp204 端点、限流及缓存测试
+# Cloudflare Worker 与 VPS 代理安全、限流、缓存及 /zbp204 单元测试（10 passed）
 node --test tests/test_worker.mjs tests/test_vps_proxy.mjs
 ```

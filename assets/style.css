@@ -572,6 +572,8 @@ select:disabled {
 
 .btn-secondary {
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
   border: 1px solid var(--border-strong);
   background: var(--bg-surface);
   color: var(--ink-primary);
@@ -1378,45 +1380,42 @@ input[type="range"] {
 }
 
 /* ==========================================================================
-   Settings Modal
+   Settings Preferences Side Drawer (adblock-safe class names)
    ========================================================================== */
-.modal-backdrop {
+.p2p-prefs-shell {
   position: fixed;
   inset: 0;
   z-index: 100;
   background: var(--bg-backdrop);
   backdrop-filter: blur(4px);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
+  justify-content: flex-end;
+  align-items: stretch;
 }
 
-.modal-card {
-  width: 100%;
-  max-width: 540px;
-  max-height: 90vh;
+.p2p-prefs-panel {
+  width: min(460px, 100vw);
+  height: 100%;
   overflow-y: auto;
   background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px 24px;
+  border-left: 1px solid var(--border);
+  padding: 22px 24px 28px;
   box-shadow: var(--shadow-modal);
 }
 
-.modal-head {
+.p2p-prefs-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 16px;
 }
 
-.modal-section {
+.p2p-prefs-section {
   padding: 14px 0;
   border-top: 1px solid var(--border);
 }
 
-.modal-section:first-of-type {
+.p2p-prefs-section:first-of-type {
   border-top: 0;
   padding-top: 0;
 }
@@ -1457,13 +1456,19 @@ input[type="range"] {
 
 .proxy-input-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
 }
 
 .proxy-input-row .field-input {
-  flex: 1;
+  flex: 1 0 100%;
   min-width: 0;
+}
+
+.proxy-input-row .btn-secondary {
+  flex: 1;
+  justify-content: center;
 }
 
 .proxy-tip {
@@ -1512,17 +1517,21 @@ input[type="range"] {
   gap: 12px;
 }
 
-.modal-actions-row {
-  display: flex;
+.p2p-prefs-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
 }
 
-.modal-actions-row > * {
-  flex: 1;
+.p2p-prefs-actions > * {
   justify-content: center;
   text-align: center;
+}
+
+.p2p-prefs-actions > :first-child {
+  grid-column: 1 / -1;
 }
 
 /* ==========================================================================

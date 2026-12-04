@@ -44,6 +44,10 @@ function applyTheme(theme, persist = false) {
     btn.setAttribute('aria-pressed', String(dark));
     btn.title = dark ? '切换为白天画廊模式' : '切换为暗夜显影模式';
   }
+  const btnInSettings = document.getElementById('btnSettingsTheme');
+  if (btnInSettings) {
+    btnInSettings.textContent = next === 'dark' ? '切换为白天' : '切换为暗夜';
+  }
   if (typeof drawSlotHistogram === 'function') drawSlotHistogram();
   if (typeof encHasImage !== 'undefined' && !encHasImage && typeof drawEmptyEncoderCanvas === 'function') {
     drawEmptyEncoderCanvas();
@@ -83,6 +87,10 @@ function openSettingsModal() {
   if (!modal) return;
   modal.classList.remove('hidden');
   modal.setAttribute('aria-hidden', 'false');
+  const openBtn = document.getElementById('btnOpenSettings');
+  if (openBtn) openBtn.setAttribute('aria-expanded', 'true');
+  const panel = modal.querySelector('.p2p-prefs-panel');
+  if (panel) panel.scrollTop = 0;
 }
 
 function closeSettingsModal() {
@@ -90,6 +98,15 @@ function closeSettingsModal() {
   if (!modal) return;
   modal.classList.add('hidden');
   modal.setAttribute('aria-hidden', 'true');
+  const openBtn = document.getElementById('btnOpenSettings');
+  if (openBtn) openBtn.setAttribute('aria-expanded', 'false');
+}
+
+function toggleSettingsModal() {
+  const modal = document.getElementById('settingsModal');
+  if (!modal) return;
+  if (modal.classList.contains('hidden')) openSettingsModal();
+  else closeSettingsModal();
 }
 
 function onEl(id, eventName, handler) {
@@ -98,10 +115,10 @@ function onEl(id, eventName, handler) {
 }
 
 function initAppBindings() {
-  // Settings modal bindings first so settings never break regardless of other optional widgets
+  // Settings drawer bindings first so settings always open/close cleanly
   onEl('btnOpenSettings', 'click', (e) => {
     e.preventDefault();
-    openSettingsModal();
+    toggleSettingsModal();
   });
   onEl('btnCloseSettings', 'click', closeSettingsModal);
   onEl('settingsModal', 'click', (e) => {
@@ -123,11 +140,52 @@ function initAppBindings() {
   // Collapsible 204 Telemetry Side Rail
   onEl('btnToggleTelemetry', 'click', () => toggleTelemetryRail());
 
-  // Light / Dark Theme Toggle
-  onEl('btnThemeToggle', 'click', () => {
+  // Light / Dark Theme Toggle (both top bar and inside Settings drawer)
+  const handleThemeToggle = () => {
     const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     applyTheme(next, true);
     showToast(next === 'dark' ? '已切换至黑夜显影模式' : '已切换至白天画廊模式', 'cyan');
+  };
+  onEl('btnThemeToggle', 'click', handleThemeToggle);
+  onEl('btnSettingsTheme', 'click', handleThemeToggle);
+
+  // PG-13 persistence & immediate feedback
+  const chkPg13 = document.getElementById('chkPg13');
+  if (chkPg13) {
+    try {
+      const savedPg13 = localStorage.getItem('ping2pixel_pg13');
+      if (savedPg13 === '0' || savedPg13 === '1') chkPg13.checked = savedPg13 === '1';
+    } catch (_) {}
+    chkPg13.addEventListener('change', (e) => {
+      const enabled = e.target.checked;
+      try {
+        localStorage.setItem('ping2pixel_pg13', enabled ? '1' : '0');
+      } catch (_) {}
+      showToast(enabled ? 'Danbooru 已启用全年龄 + PG-13 (g + s)' : 'Danbooru 已切至严格全年龄 (仅 rating: g)', 'cyan');
+    });
+  }
+
+  // Restore default built-in Hong Kong ECS proxy
+  onEl('btnResetProxy', 'click', () => {
+    const inp = document.getElementById('inpWorkerUrl');
+    if (!inp) return;
+    inp.value = DEFAULT_PROXY_URL;
+    saveProxyUrlFromInput(false);
+    const statusEl = document.getElementById('proxyTestStatus');
+    if (statusEl) {
+      statusEl.className = 'proxy-status';
+      statusEl.textContent = '已恢复内置默认香港 ECS 代理地址，可点击「测试连通」验证';
+    }
+    showToast('已恢复默认香港 ECS 代理地址', 'emerald');
+  });
+
+  // Reset current score & streak
+  onEl('btnResetScore', 'click', () => {
+    game.totalScore = 0;
+    game.streak = 0;
+    updateScoreHUD();
+    updateLiveScoreBadge();
+    showToast('已重置本局积分与连胜', 'cyan');
   });
 
   // Play controls
@@ -169,7 +227,7 @@ function initAppBindings() {
 
   // Settings pool radios (keep synced with top-bar quick switch)
   document.querySelectorAll('input[name="poolMode"]').forEach((r) => {
-    r.addEventListener('change', (e) => setPoolMode(e.target.value));
+    r.addEventListener('change', (e) => setPoolMode(e.target.value, { toast: true }));
   });
 
   document.getElementById('selSeriesFilter').addEventListener('change', (e) => {
