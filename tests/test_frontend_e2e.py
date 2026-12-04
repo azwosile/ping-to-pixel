@@ -807,6 +807,30 @@ def test_quick_danbooru_toggle_proxy_check_and_collapsible_telemetry(browser, ht
         page.click("#btnToggleTelemetry")
         assert page.locator("#telemetryRail").is_visible() is True
 
+        # 5. Smart hint algorithm filters noisy tags and emits only ONE concise clue (never series + multi-tag dump)
+        hint_check = page.evaluate(
+            """() => ({
+                frierenNoisy: buildSmartHint({
+                    answer: '尤蓓尔 (Übel)',
+                    choices: ['尤蓓尔 (Übel)', '芙莉莲 (Frieren)', '菲伦 (Fern)', '初音未来 (Hatsune Miku)'],
+                    series: '葬送的芙莉莲',
+                    tags: 'green_hair, hair_between_eyes, purple_eyes, closed_eyes'
+                }),
+                fallbackSeries: buildSmartHint({
+                    answer: '未知角色',
+                    choices: ['未知角色', 'B', 'C', 'D'],
+                    series: '测试作品',
+                    tags: '1girl, hair_between_eyes, looking_at_viewer'
+                }),
+            })"""
+        )
+        assert "hair_between_eyes" not in hint_check["frierenNoisy"]
+        assert "closed_eyes" not in hint_check["frierenNoisy"]
+        assert "," not in hint_check["frierenNoisy"]
+        assert "葬送的芙莉莲" not in hint_check["frierenNoisy"]
+        assert hint_check["frierenNoisy"].startswith("特征 · ")
+        assert hint_check["fallbackSeries"] == "作品 · 测试作品"
+
         assert console_errors == []
         assert page_errors == []
     finally:

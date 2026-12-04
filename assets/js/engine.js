@@ -325,15 +325,113 @@ function renderQuizChoices() {
   });
 }
 
+const HINT_TAG_LABELS = {
+  black_hair: '黑发', blonde_hair: '金发', blue_hair: '蓝发', brown_hair: '棕发',
+  green_hair: '绿发', grey_hair: '灰发', orange_hair: '橙发', pink_hair: '粉发',
+  purple_hair: '紫发', red_hair: '红发', silver_hair: '银发', white_hair: '白发',
+  aqua_hair: '青发', multicolored_hair: '挑染/多色发', 'two-tone_hair': '双色发', gradient_hair: '渐变发',
+  amber_eyes: '琥珀瞳', aqua_eyes: '青瞳', black_eyes: '黑瞳', blue_eyes: '蓝瞳',
+  brown_eyes: '棕瞳', green_eyes: '绿瞳', grey_eyes: '灰瞳', orange_eyes: '橙瞳',
+  pink_eyes: '粉瞳', purple_eyes: '紫瞳', red_eyes: '红瞳', yellow_eyes: '黄瞳', heterochromia: '异色瞳',
+  twintails: '双马尾', ponytail: '单马尾', side_ponytail: '侧马尾', braid: '麻花辫',
+  hair_bun: '丸子头', short_hair: '短发', long_hair: '长发', very_long_hair: '超长发',
+  ahoge: '呆毛', hat: '戴帽', ribbon: '丝带', red_ribbon: '红丝带',
+  hairband: '发箍', hair_ornament: '发饰', horns: '有角', halo: '光环',
+  animal_ears: '兽耳', cat_ears: '猫耳', fox_ears: '狐耳', elf: '精灵耳',
+  glasses: '眼镜', maid: '女仆装', tail: '尾巴', blindfold: '眼罩', eyepatch: '独眼罩',
+  black_dress: '黑礼服'
+};
+
+const NOISY_HINT_TAGS = new Set([
+  '1girl', 'solo', 'hair_between_eyes', 'closed_eyes', 'half-closed_eyes', 'empty_eyes',
+  'sparkling_eyes', 'rolling_eyes', 'wide-eyed', 'floating_hair', 'messy_hair',
+  'hair_over_one_eye', 'hair_over_shoulder', 'short_hair_with_long_locks', 'looking_at_viewer'
+]);
+
+function buildSmartHint(meta) {
+  if (!meta) return '线索暂缺';
+  const rawTags = String(meta.tags || '')
+    .split(/[,，\s]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  // Filter out noisy / generic Danbooru tags while preserving clean known traits & custom non-ASCII tags
+  const cleanTags = [];
+  const seen = new Set();
+  for (const t of rawTags) {
+    const key = t.toLowerCase();
+    if (NOISY_HINT_TAGS.has(key) || seen.has(key)) continue;
+    const isKnown = Object.prototype.hasOwnProperty.call(HINT_TAG_LABELS, key);
+    const isCustomLabel = !/^[a-z0-9_-]+$/i.test(t);
+    if (isKnown || isCustomLabel) {
+      seen.add(key);
+      cleanTags.push({ raw: t, key, label: HINT_TAG_LABELS[key] || t });
+    }
+  }
+
+  // Fallback to target's ROSTER traits if meta.tags had only noise
+  const targetRoster = ROSTER.find((c) => c.name === meta.answer);
+  if (cleanTags.length === 0 && targetRoster && Array.isArray(targetRoster.app)) {
+    for (const t of targetRoster.app) {
+      const key = String(t).toLowerCase();
+      if (NOISY_HINT_TAGS.has(key) || seen.has(key)) continue;
+      if (Object.prototype.hasOwnProperty.call(HINT_TAG_LABELS, key)) {
+        seen.add(key);
+        cleanTags.push({ raw: t, key, label: HINT_TAG_LABELS[key] });
+      }
+    }
+  }
+
+  // Inspect distractors in ROSTER to pick ONE clue that helps narrow choices without spoiling instantly
+  const distractors = (meta.choices || [])
+    .filter((name) => name !== meta.answer)
+    .map((name) => ROSTER.find((c) => c.name === name))
+    .filter(Boolean);
+
+  const seriesText = (meta.series || targetRoster?.series || '').trim();
+  const distractorSameSeries = seriesText
+    ? distractors.filter((d) => (d.series || '') === seriesText).length
+    : 0;
+
+  if (cleanTags.length > 0) {
+    // Score each tag: prefer moderate discrimination (eliminates 1-2 distractors, doesn't trivially leak unique answer when avoidable)
+    const scored = cleanTags.map((item) => {
+      const matchCount = distractors.filter((d) => Array.isArray(d.app) && d.app.includes(item.key)).length;
+      let rank = 1;
+      if (distractors.length > 0) {
+        if (matchCount === 1) rank = 4;       // Best: narrows 4 choices down to ~2
+        else if (matchCount === 2) rank = 3;  // Still narrows gently
+        else if (matchCount === 0) rank = 2;  // Stronger clue if no overlap exists
+        else rank = 0;                        // Shared by all distractors -> unhelpful
+      }
+      return { item, rank, jitter: Math.random() * 0.5 };
+    }).sort((a, b) => (b.rank + b.jitter) - (a.rank + a.jitter));
+
+    const best = scored[0];
+    if (best && (best.rank > 0 || !seriesText)) {
+      return `特征 · ${best.item.label}`;
+    }
+  }
+
+  // Only show series as sole clue when no better single trait is available (and not all choices share the same series)
+  if (seriesText && (distractors.length === 0 || distractorSameSeries < distractors.length)) {
+    return `作品 · ${seriesText}`;
+  }
+  if (cleanTags.length > 0) {
+    return `特征 · ${cleanTags[0].label}`;
+  }
+  return '特征 · 单人角色';
+}
+
 function unlockHint() {
   if (!game.pkg || game.answered || game.hintUsed) return;
   game.hintUsed = true;
   document.getElementById('btnHint').disabled = true;
-  const hintText = [game.pkg.meta.series, game.pkg.meta.tags].filter(Boolean).join(' · ') || '1girl';
+  const hintText = buildSmartHint(game.pkg.meta);
   const el = document.getElementById('simTagHint');
   el.textContent = `提示: ${hintText}`;
   el.classList.add('is-unlocked');
-  showToast('已解锁特征提示（本题结算 -100 分）', 'amber');
+  showToast('已解锁 1 条线索（本题结算 -100 分）', 'amber');
 }
 
 function handleAnswer(selected, clickedBtn) {
@@ -822,7 +920,7 @@ async function drawNextRandomQuiz() {
     const fetched = await fetchRandomDanbooruFemaleImage(target);
     recordRecent(`char:${target.tag}`);
     const { choices, topShared } = pickSimilarDistractors(target, fetched.liveTags);
-    const tagLine = [...fetched.liveTags].slice(0, 4).join(', ') || topShared.join(', ');
+    const tagLine = [...fetched.liveTags].slice(0, 2).join(', ') || topShared.slice(0, 2).join(', ');
     document.getElementById('postCredit').textContent = `#${fetched.postId} · ★${fetched.score}`;
     const pkg = encodeFullZBP(
       fetched.canvas,

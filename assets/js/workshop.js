@@ -72,7 +72,7 @@ function initWorkshopBindings() {
       document.getElementById('inpD1').value = distractors[0] || '';
       document.getElementById('inpD2').value = distractors[1] || '';
       document.getElementById('inpD3').value = distractors[2] || '';
-      document.getElementById('inpTags').value = [...fetched.liveTags].slice(0, 4).join(', ') || topShared.join(', ');
+      document.getElementById('inpTags').value = [...fetched.liveTags].slice(0, 2).join(', ') || topShared.slice(0, 2).join(', ');
       showToast(`已拉取 ${target.name}`, 'emerald');
     } catch (err) {
       showToast(`拉取失败: ${err.message}`, 'rose');

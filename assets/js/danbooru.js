@@ -3,6 +3,18 @@
 const DEFAULT_PROXY_URL = 'https://47-243-160-24.sslip.io';
 const BAD_TAGS = new Set(['1boy', '2girls', 'multiple_girls', 'multiple_boys', 'comic', '4koma', 'monochrome', 'greyscale']);
 
+// Strict visual trait allowlist (eliminates noisy Danbooru tags like hair_between_eyes / closed_eyes / floating_hair)
+const CLEAN_VISUAL_TAGS = new Set([
+  'black_hair', 'blonde_hair', 'blue_hair', 'brown_hair', 'green_hair', 'grey_hair',
+  'orange_hair', 'pink_hair', 'purple_hair', 'red_hair', 'silver_hair', 'white_hair',
+  'aqua_hair', 'multicolored_hair', 'two-tone_hair', 'gradient_hair',
+  'amber_eyes', 'aqua_eyes', 'black_eyes', 'blue_eyes', 'brown_eyes', 'green_eyes',
+  'grey_eyes', 'orange_eyes', 'pink_eyes', 'purple_eyes', 'red_eyes', 'yellow_eyes', 'heterochromia',
+  'twintails', 'ponytail', 'side_ponytail', 'braid', 'hair_bun', 'short_hair', 'long_hair', 'very_long_hair',
+  'ahoge', 'hat', 'ribbon', 'red_ribbon', 'hairband', 'hair_ornament',
+  'horns', 'halo', 'animal_ears', 'cat_ears', 'fox_ears', 'elf', 'glasses', 'maid', 'tail', 'blindfold', 'eyepatch'
+]);
+
 function getConfiguredProxyUrl() {
   return (document.getElementById('inpWorkerUrl')?.value || '').trim().replace(/\/+$/, '');
 }
@@ -119,8 +131,6 @@ async function fetchRandomDanbooruFemaleImage(charObj) {
   ctx.drawImage(bmp, 0, 0, tw, th);
   if (bmp.close) bmp.close();
 
-  const gtags = (picked.tag_string_general || '').split(' ').filter((t) =>
-    t.endsWith('_hair') || t.endsWith('_eyes') || ['twintails', 'ahoge', 'hat', 'ribbon', 'horns', 'halo', 'animal_ears'].includes(t)
-  );
+  const gtags = (picked.tag_string_general || '').split(' ').filter((t) => CLEAN_VISUAL_TAGS.has(t));
   return { canvas: c, postId: picked.id, score: picked.score || 0, liveTags: new Set(gtags) };
 }
