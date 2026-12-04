@@ -1,0 +1,23 @@
+# Example Caddyfile for Ubuntu 22.04 (auto HTTPS via Let's Encrypt)
+# Replace `your-proxy.duckdns.org` with your DuckDNS subdomain or custom domain.
+# Copy to /etc/caddy/Caddyfile and run: sudo systemctl reload caddy
+
+your-proxy.duckdns.org {
+	encode zstd gzip
+
+	# Security headers
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+
+	# Reverse proxy to local Ping2Pixel Node proxy (127.0.0.1:8787)
+	reverse_proxy 127.0.0.1:8787
+}
+
+# Example: host additional websites on the SAME VPS by adding another block:
+# blog.your-proxy.duckdns.org {
+# 	root * /var/www/blog
+# 	file_server
+# 	encode zstd gzip
+# }

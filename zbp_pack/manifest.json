@@ -1,171 +1,341 @@
 {
+  "version": 2,
+  "format": "v2",
   "count": 24,
   "items": [
     {
       "file": "quiz_01_12671740.zbp",
       "post_id": 12671740,
+      "cp": "rezero",
+      "series": "Re:0",
       "score": 9,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 30574,
       "zbp_bytes": 240559
     },
     {
       "file": "quiz_02_12671168.zbp",
       "post_id": 12671168,
+      "cp": "touhou",
+      "series": "东方Project",
       "score": 9,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 36780,
       "zbp_bytes": 289832
     },
     {
       "file": "quiz_03_12682292.zbp",
       "post_id": 12682292,
+      "cp": "touhou",
+      "series": "东方Project",
       "score": 5,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 33900,
       "zbp_bytes": 266977
     },
     {
       "file": "quiz_04_12677853.zbp",
       "post_id": 12677853,
+      "cp": "touhou",
+      "series": "东方Project",
       "score": 4,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 33414,
       "zbp_bytes": 262814
     },
     {
       "file": "quiz_05_12682045.zbp",
       "post_id": 12682045,
+      "cp": "vocaloid",
+      "series": "Vocaloid",
       "score": 0,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 108556,
       "zbp_bytes": 854583
     },
     {
       "file": "quiz_06_12624523.zbp",
       "post_id": 12624523,
+      "cp": "hsr",
+      "series": "崩坏：星穹铁道",
       "score": 16,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 35004,
       "zbp_bytes": 275469
     },
     {
       "file": "quiz_07_12197208.zbp",
       "post_id": 12197208,
+      "cp": "genshin",
+      "series": "原神",
       "score": 27,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 56264,
       "zbp_bytes": 442595
     },
     {
       "file": "quiz_08_12677289.zbp",
       "post_id": 12677289,
+      "cp": "touhou",
+      "series": "东方Project",
       "score": 3,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 36602,
       "zbp_bytes": 288117
     },
     {
       "file": "quiz_09_12660355.zbp",
       "post_id": 12660355,
+      "cp": "frieren",
+      "series": "葬送的芙莉莲",
       "score": 4,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 41610,
       "zbp_bytes": 327580
     },
     {
       "file": "quiz_10_12677727.zbp",
       "post_id": 12677727,
+      "cp": "fate",
+      "series": "Fate",
       "score": 10,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 66092,
       "zbp_bytes": 520010
     },
     {
       "file": "quiz_11_12681944.zbp",
       "post_id": 12681944,
+      "cp": "bocchi",
+      "series": "孤独摇滚",
       "score": 3,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 30022,
       "zbp_bytes": 236078
     },
     {
       "file": "quiz_12_12667000.zbp",
       "post_id": 12667000,
+      "cp": "arknights",
+      "series": "明日方舟",
       "score": 6,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 36298,
       "zbp_bytes": 285315
     },
     {
       "file": "quiz_13_12651028.zbp",
       "post_id": 12651028,
+      "cp": "genshin",
+      "series": "原神",
       "score": 7,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 55886,
       "zbp_bytes": 439816
     },
     {
       "file": "quiz_14_12647259.zbp",
       "post_id": 12647259,
+      "cp": "blue_archive",
+      "series": "蔚蓝档案",
       "score": 8,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 38644,
       "zbp_bytes": 304078
     },
     {
       "file": "quiz_15_12677394.zbp",
       "post_id": 12677394,
+      "cp": "hsr",
+      "series": "崩坏：星穹铁道",
       "score": 3,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 58996,
       "zbp_bytes": 464191
     },
     {
       "file": "quiz_16_12651419.zbp",
       "post_id": 12651419,
+      "cp": "blue_archive",
+      "series": "蔚蓝档案",
       "score": 4,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 52206,
       "zbp_bytes": 410685
     },
     {
       "file": "quiz_17_12525208.zbp",
       "post_id": 12525208,
+      "cp": "rezero",
+      "series": "Re:0",
       "score": 5,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 43448,
       "zbp_bytes": 341864
     },
     {
       "file": "quiz_18_12641688.zbp",
       "post_id": 12641688,
+      "cp": "genshin",
+      "series": "原神",
       "score": 21,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 71852,
       "zbp_bytes": 565435
     },
     {
       "file": "quiz_19_12659029.zbp",
       "post_id": 12659029,
+      "cp": "blue_archive",
+      "series": "蔚蓝档案",
       "score": 3,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 35870,
       "zbp_bytes": 282181
     },
     {
       "file": "quiz_20_12677331.zbp",
       "post_id": 12677331,
+      "cp": "genshin",
+      "series": "原神",
       "score": 13,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 58602,
       "zbp_bytes": 461351
     },
     {
       "file": "quiz_21_12640409.zbp",
       "post_id": 12640409,
+      "cp": "hsr",
+      "series": "崩坏：星穹铁道",
       "score": 15,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 59660,
       "zbp_bytes": 469845
     },
     {
       "file": "quiz_22_12668994.zbp",
       "post_id": 12668994,
+      "cp": "vocaloid",
+      "series": "Vocaloid",
       "score": 5,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 59144,
       "zbp_bytes": 465252
     },
     {
       "file": "quiz_23_12660837.zbp",
       "post_id": 12660837,
+      "cp": "hsr",
+      "series": "崩坏：星穹铁道",
       "score": 7,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 19992,
       "zbp_bytes": 157314
     },
     {
       "file": "quiz_24_12663373.zbp",
       "post_id": 12663373,
+      "cp": "genshin",
+      "series": "原神",
       "score": 8,
+      "dims": [
+        512,
+        512
+      ],
+      "format": "v2",
       "webp_bytes": 48350,
       "zbp_bytes": 380748
     }
