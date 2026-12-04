@@ -422,10 +422,11 @@ def test_danbooru_non_array_json_error_clears_stale_pkg(browser, http_base_url):
     context, page, _, page_errors = new_page_with_error_tracking(browser, block_external_cdn=True)
     try:
         page.route(
-            "https://danbooru.donmai.us/posts.json*",
+            "https://47-243-160-24.sslip.io/?url=*danbooru.donmai.us*",
             lambda route: route.fulfill(
                 status=200,
                 content_type="application/json",
+                headers={"Access-Control-Allow-Origin": "*"},
                 body=json.dumps({"success": False, "message": "Database overloaded"}),
             ),
         )
@@ -644,12 +645,13 @@ def test_workshop_upload_clears_stale_meta_validates_shuffles_downloads_and_play
     try:
         png_bytes = make_png_bytes(160, 120, color=(200, 90, 140))
 
-        # Mock Danbooru API + CDN for btnEncRandomDanbooru
+        # Mock built-in proxy forwarding Danbooru API + CDN for btnEncRandomDanbooru
         page.route(
-            "https://danbooru.donmai.us/posts.json*",
+            "https://47-243-160-24.sslip.io/?url=*danbooru.donmai.us*",
             lambda route: route.fulfill(
                 status=200,
                 content_type="application/json",
+                headers={"Access-Control-Allow-Origin": "*"},
                 body=json.dumps([
                     {
                         "id": 98765,
@@ -666,8 +668,13 @@ def test_workshop_upload_clears_stale_meta_validates_shuffles_downloads_and_play
             ),
         )
         page.route(
-            "https://cdn.donmai.us/data/mock.png",
-            lambda route: route.fulfill(status=200, content_type="image/png", body=png_bytes),
+            "https://47-243-160-24.sslip.io/?url=*cdn.donmai.us*",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="image/png",
+                headers={"Access-Control-Allow-Origin": "*"},
+                body=png_bytes,
+            ),
         )
 
         page.goto(f"{http_base_url}/index.html", wait_until="domcontentloaded")
@@ -731,6 +738,76 @@ def test_workshop_upload_clears_stale_meta_validates_shuffles_downloads_and_play
         page.wait_for_function("() => document.getElementById('kpiLayer').textContent === '高清解码完成'", timeout=10000)
         assert page.locator("#viewPlay").is_visible()
         assert page.locator("#postCredit").text_content().strip() == "自定义制谱试玩"
+        assert page_errors == []
+    finally:
+        context.close()
+
+
+def test_quick_danbooru_toggle_proxy_check_and_collapsible_telemetry(browser, http_base_url):
+    context, page, console_errors, page_errors = new_page_with_error_tracking(browser, block_external_cdn=False)
+    try:
+        page.route(
+            "https://proxy.example.test/",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                headers={"Access-Control-Allow-Origin": "*"},
+                body=json.dumps({"ok": True}),
+            ),
+        )
+        page.goto(f"{http_base_url}/index.html", wait_until="domcontentloaded")
+        wait_for_boot(page)
+
+        # Starts in zbp mode with built-in default sslip.io proxy pre-filled
+        assert page.evaluate("() => game.poolMode") == "zbp"
+        assert page.locator("#inpWorkerUrl").input_value() == "https://47-243-160-24.sslip.io"
+        assert "is-ready" in (page.locator("#quickProxyDot").get_attribute("class") or "")
+        assert page.locator("#btnQuickZbp").get_attribute("aria-pressed") == "true"
+        assert page.locator("#btnQuickDanbooru").get_attribute("aria-pressed") == "false"
+
+        # 1. With built-in proxy already present, 1 click switches straight to Danbooru without opening modal
+        page.click("#btnQuickDanbooru")
+        assert page.evaluate("() => game.poolMode") == "danbooru"
+        assert page.locator("#selSeriesFilter").is_disabled() is False
+        assert page.locator("#settingsModal").is_visible() is False
+
+        # 2. If user clears proxy URL, clicking quick Danbooru opens settings guide
+        page.click("#btnOpenSettings")
+        page.fill("#inpWorkerUrl", "")
+        page.click("#btnCloseSettings")
+        page.click("#btnQuickZbp")
+        page.click("#btnQuickDanbooru")
+        assert page.evaluate("() => game.poolMode") == "danbooru"
+        assert page.locator("#settingsModal").is_visible() is True
+        assert page.locator("#proxyGuideCallout").is_visible() is True
+
+        # 3. Fill custom proxy URL & test connection -> succeeds and lights ready indicator
+        page.fill("#inpWorkerUrl", "https://proxy.example.test")
+        page.click("#btnTestProxy")
+        page.wait_for_function(
+            "() => document.getElementById('proxyTestStatus').textContent.includes('代理连通正常')",
+            timeout=5000,
+        )
+        assert "is-ready" in (page.locator("#quickProxyDot").get_attribute("class") or "")
+        page.click("#btnCloseSettings")
+
+        # 4. Quick switch back to zbp and then back to danbooru (modal stays closed)
+        page.click("#btnQuickZbp")
+        assert page.evaluate("() => game.poolMode") == "zbp"
+        assert page.locator("#selSeriesFilter").is_disabled() is True
+        page.click("#btnQuickDanbooru")
+        assert page.evaluate("() => game.poolMode") == "danbooru"
+        assert page.locator("#settingsModal").is_visible() is False
+
+        # 4. Collapsible 204 telemetry side rail
+        assert page.locator("#telemetryRail").is_visible() is True
+        page.click("#btnToggleTelemetry")
+        assert page.locator("#telemetryRail").is_visible() is False
+        assert "展开" in page.locator("#btnToggleTelemetry").text_content()
+        page.click("#btnToggleTelemetry")
+        assert page.locator("#telemetryRail").is_visible() is True
+
+        assert console_errors == []
         assert page_errors == []
     finally:
         context.close()

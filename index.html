@@ -3,1963 +3,346 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ping2Pixel · ZBP-204 零载荷延迟谱猜角色</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <style>
-    :root { color-scheme: dark; }
-    * { box-sizing: border-box; }
-    body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-      background: #07090f;
-      background-image:
-        radial-gradient(ellipse 80% 50% at 20% -10%, rgba(34, 211, 238, 0.09), transparent 60%),
-        radial-gradient(ellipse 60% 45% at 85% 0%, rgba(99, 102, 241, 0.08), transparent 55%);
-      color: #e5e7eb;
-      min-height: 100vh;
-    }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-    .glass {
-      background: rgba(15, 19, 30, 0.78);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid rgba(255, 255, 255, 0.075);
-      box-shadow: 0 12px 40px -16px rgba(0, 0, 0, 0.65);
-    }
-    .glass-soft {
-      background: rgba(10, 13, 22, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.06);
-    }
-    .choice-card {
-      background: rgba(15, 20, 32, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      transition: transform 0.14s ease, border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
-    }
-    .choice-card:not(:disabled):hover {
-      transform: translateY(-1px);
-      border-color: rgba(34, 211, 238, 0.55);
-      background: rgba(20, 29, 46, 0.95);
-      box-shadow: 0 8px 24px -10px rgba(34, 211, 238, 0.25);
-    }
-    .scroll-thin::-webkit-scrollbar { width: 5px; height: 5px; }
-    .scroll-thin::-webkit-scrollbar-track { background: transparent; }
-    .scroll-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 99px; }
-    @keyframes scanPulse {
-      0%, 100% { opacity: 0.7; }
-      50% { opacity: 1; }
-    }
-    .pulse-dot { animation: scanPulse 1.6s ease-in-out infinite; }
-    input[type="range"] { height: 4px; border-radius: 999px; }
-  </style>
+  <title>Ping2Pixel · 零载荷延迟谱显影猜角色</title>
+  <link rel="stylesheet" href="./assets/style.css" />
 </head>
-<body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-100">
-  <div id="toastBox" class="fixed top-4 right-4 z-50 space-y-2 pointer-events-none"></div>
+<body>
+  <div id="toastBox" class="toast-box" aria-live="polite"></div>
 
   <!-- Settings Modal -->
-  <div id="settingsModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-    <div class="glass rounded-2xl w-full max-w-lg p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h3 class="text-base font-semibold text-white">题源与代理设置</h3>
-          <p class="text-xs text-slate-400 mt-0.5">配置题库来源、分级过滤与 Cloudflare Worker 代理</p>
-        </div>
-        <button id="btnCloseSettings" class="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 flex items-center justify-center cursor-pointer">✕</button>
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card scroll-thin">
+      <div class="modal-head">
+        <h2 id="settingsTitle" class="section-heading">题源与跨域代理设置</h2>
+        <button id="btnCloseSettings" type="button" class="icon-btn" aria-label="关闭设置">关闭</button>
       </div>
 
-      <div class="space-y-3 text-xs">
-        <div class="glass-soft rounded-xl p-3 space-y-2.5">
-          <div class="text-slate-300 font-medium">题库模式</div>
-          <label class="flex items-start gap-2.5 cursor-pointer p-2 rounded-lg hover:bg-white/5">
-            <input type="radio" name="poolMode" value="zbp" class="mt-0.5 accent-cyan-400" />
-            <div>
-              <div id="zbpPoolLabel" class="text-slate-100 font-medium">内置 / 本地 .zbp 题池 (0 题)</div>
-              <div class="text-[11px] text-slate-400">按需懒加载单题并后台预读下一题，零配置即可秒玩</div>
-            </div>
-          </label>
-          <label class="flex items-start gap-2.5 cursor-pointer p-2 rounded-lg hover:bg-white/5">
-            <input type="radio" name="poolMode" value="danbooru" checked class="mt-0.5 accent-cyan-400" />
-            <div>
-              <div id="danbooruPoolLabel" class="text-slate-100 font-medium">Danbooru 实时 API (131 角色)</div>
-              <div class="text-[11px] text-slate-400">无限随机高分图，按作品防连抽；建议填写下方跨域代理（自建 VPS 或 CF Worker）解决图片跨域</div>
-            </div>
-          </label>
-        </div>
-
-        <div class="glass-soft rounded-xl p-3 space-y-2">
-          <div class="flex items-center justify-between">
-            <label for="inpWorkerUrl" class="text-slate-300 font-medium">Danbooru 跨域代理（自建 VPS / CF Worker）</label>
-            <span class="mono text-[10px] text-slate-500">自动保存本地</span>
-          </div>
-          <input id="inpWorkerUrl" type="url" placeholder="https://your-proxy.duckdns.org 或 https://your-worker.workers.dev" class="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs mono text-cyan-200 focus:outline-none focus:border-cyan-400" />
-          <p class="text-[11px] text-slate-400 leading-relaxed">仅在「Danbooru 实时 API」模式下需要，用来绕过图片 CDN 的浏览器 CORS 限制。</p>
-        </div>
-
-        <div class="glass-soft rounded-xl p-3 flex items-center justify-between">
+      <div class="modal-section">
+        <label class="radio-option">
+          <input type="radio" name="poolMode" value="zbp" />
           <div>
-            <div class="text-slate-200 font-medium">解锁 PG-13 (rating: g + s)</div>
-            <div class="text-[11px] text-slate-400">包含全年龄与轻度敏感图，严格屏蔽 q / e</div>
+            <div id="zbpPoolLabel" class="radio-title">内置 / 本地 .zbp 题池 (0 题)</div>
+            <div class="radio-desc">零配置即开即玩，按需懒加载单题延迟谱，不依赖外网代理。</div>
           </div>
-          <input id="chkPg13" type="checkbox" checked class="w-4 h-4 accent-cyan-400 cursor-pointer" />
-        </div>
+        </label>
 
-        <div class="flex items-center justify-between gap-2 pt-1">
-          <label class="flex-1 text-center px-3 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 font-medium transition cursor-pointer">
-            📂 批量导入本地 .zbp 文件
-            <input id="zbpFileInput" type="file" accept=".zbp,.txt" multiple class="hidden" />
-          </label>
-          <button id="btnClearHistory" class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 font-medium transition cursor-pointer">清空已玩记录</button>
+        <label class="radio-option">
+          <input type="radio" name="poolMode" value="danbooru" checked />
+          <div>
+            <div id="danbooruPoolLabel" class="radio-title">Danbooru 实时 API (131 角色)</div>
+            <div class="radio-desc">支持按作品专场筛选与无限随机高分图，需填写下方 HTTPS 跨域代理。</div>
+          </div>
+        </label>
+      </div>
+
+      <div class="modal-section">
+        <div id="proxyGuideCallout" class="proxy-guide-callout hidden">
+          已切至 Danbooru 模式。如使用香港 ECS 公网 IP，可将 IP 中的点换成短横线配 Caddy 自动 HTTPS，例如 <code>https://47-242-12-34.sslip.io</code>，或使用 <code>https://xxx.duckdns.org</code>。
         </div>
+        <label for="inpWorkerUrl" class="field-label">Danbooru 跨域代理地址（香港 ECS / Cloudflare Worker）</label>
+        <div class="proxy-input-row">
+          <input id="inpWorkerUrl" type="url" class="field-input mono" placeholder="https://47-243-160-24.sslip.io" />
+          <button id="btnTestProxy" type="button" class="btn-secondary">测试连通</button>
+        </div>
+        <div id="proxyTestStatus" class="proxy-status"></div>
+        <p class="proxy-tip">
+          自动保存在本地浏览器。GitHub Pages 运行在 HTTPS 下，代理地址也必须为 <code>https://</code>，并在服务端 <code>ALLOWED_ORIGINS</code> 中放行当前站点来源。
+        </p>
+      </div>
+
+      <div class="modal-section">
+        <div class="toggle-row">
+          <div>
+            <div class="radio-title">解锁 PG-13 (rating: g + s)</div>
+            <div class="radio-desc">包含全年龄与轻度敏感图，严格屏蔽 q / e 评级。</div>
+          </div>
+          <input id="chkPg13" type="checkbox" checked />
+        </div>
+      </div>
+
+      <div class="modal-actions-row">
+        <label class="btn-secondary">
+          导入本地 .zbp 文件
+          <input id="zbpFileInput" type="file" accept=".zbp,.txt" multiple class="hidden" />
+        </label>
+        <button id="btnClearHistory" type="button" class="btn-secondary">清空已玩记录</button>
       </div>
     </div>
   </div>
 
-  <!-- Main Shell -->
-  <div class="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-4">
-    <!-- Minimal Floating Header -->
-    <header class="glass rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400/20 to-indigo-500/25 border border-cyan-400/35 flex items-center justify-center shrink-0">
-          <span class="mono text-cyan-300 font-bold text-xs tracking-tighter">204</span>
-        </div>
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">Ping2Pixel</h1>
-            <span class="hidden sm:inline-flex items-center gap-1 mono text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span>ZBP-204 · 0 B Body
-            </span>
-          </div>
-          <p id="headerPoolStatus" class="text-[11px] text-slate-400 truncate">正在初始化题库...</p>
-        </div>
+  <!-- Single-Line Editorial Masthead -->
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand-block">
+        <h1 class="brand-title">Ping2Pixel</h1>
+        <p id="headerPoolStatus" class="brand-sub">正在初始化题库...</p>
       </div>
 
-      <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
-        <!-- Compact Live Score Pill -->
-        <div class="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-black/35 border border-white/10 text-xs">
-          <div class="flex items-center gap-1">
-            <span class="text-slate-400">积分</span>
-            <span id="kpiTotalScore" class="mono font-bold text-amber-300">0</span>
-          </div>
-          <span class="text-white/15">|</span>
-          <div class="flex items-center gap-1">
-            <span id="kpiStreak" class="mono text-cyan-300 font-semibold">🔥 0</span>
-            <span id="kpiMultBadge" class="mono text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300">×1.0</span>
-          </div>
+      <!-- Quick Pool Switch (Built-in .zbp <-> Danbooru Live API) -->
+      <div id="quickPoolSwitch" class="segmented" role="group" aria-label="快捷切换题源模式">
+        <button id="btnQuickZbp" type="button" class="seg-btn is-active" aria-pressed="true">内置 .zbp</button>
+        <button id="btnQuickDanbooru" type="button" class="seg-btn" aria-pressed="false">
+          <span id="quickProxyDot" class="proxy-dot" aria-hidden="true"></span>
+          <span>Danbooru 实时</span>
+        </button>
+      </div>
+
+      <div class="masthead-actions">
+        <div class="score-strip" aria-label="当前积分与连胜">
+          <span>积分 <span id="kpiTotalScore" class="score-num">0</span></span>
+          <span id="kpiStreak" class="score-streak">🔥 0</span>
+          <span id="kpiMultBadge" class="score-mult">×1.0</span>
         </div>
 
-        <!-- Tabs -->
-        <nav class="flex items-center gap-1 bg-black/40 p-1 rounded-xl border border-white/10">
-          <button id="tabPlay" class="px-3 py-1 rounded-lg text-xs font-semibold bg-cyan-400 text-slate-950 transition cursor-pointer">猜角色</button>
-          <button id="tabEncode" class="px-3 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white transition cursor-pointer">制谱工坊</button>
+        <nav class="segmented" role="tablist" aria-label="功能视图切换">
+          <button id="tabPlay" type="button" role="tab" aria-selected="true" class="seg-btn is-active">猜角色</button>
+          <button id="tabEncode" type="button" role="tab" aria-selected="false" class="seg-btn">制谱工坊</button>
         </nav>
 
-        <button id="btnOpenSettings" class="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-slate-200 transition cursor-pointer" title="题源与代理设置">⚙️ 设置</button>
+        <button id="btnToggleTelemetry" type="button" class="icon-btn" aria-pressed="true">收起 204 遥测</button>
+        <button id="btnOpenSettings" type="button" class="icon-btn" title="题源与代理设置">设置</button>
       </div>
-    </header>
+    </div>
+  </header>
 
+  <main class="page-shell">
     <!-- PLAY VIEW -->
-    <div id="viewPlay" class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-      <!-- Left Hero Stage (8 cols) -->
-      <section class="lg:col-span-8 space-y-3.5">
-        <!-- Artwork Canvas Card -->
-        <div class="glass rounded-2xl overflow-hidden">
-          <!-- Top razor progress bar -->
-          <div class="h-1 w-full bg-white/5 overflow-hidden">
-            <div id="layerBar" class="h-full bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-400 transition-all duration-150" style="width: 0%"></div>
+    <div id="viewPlay" class="play-layout">
+      <!-- Primary Gallery Exhibition Stage -->
+      <section class="gallery-main" aria-label="显影舞台与抢答区">
+        <div class="gallery-stage">
+          <div class="progress-track">
+            <div id="layerBar" class="progress-fill"></div>
           </div>
 
-          <!-- Stage Top HUD -->
-          <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-white/5 text-xs">
-            <div class="flex items-center gap-2">
-              <span id="kpiLayer" class="mono font-semibold text-cyan-300">待机</span>
-              <span class="text-white/20">·</span>
-              <span id="stageRes" class="mono text-[11px] text-slate-400">READY</span>
+          <div class="stage-placard">
+            <div class="placard-group">
+              <span id="kpiLayer" class="placard-layer mono">待机</span>
+              <span class="placard-sep">/</span>
+              <span id="stageRes" class="placard-muted mono">READY</span>
             </div>
-            <div class="flex items-center gap-2">
-              <span id="liveDecayBadge" class="mono text-[11px] px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-400/25">当前可获 +1000</span>
-              <span id="postCredit" class="hidden sm:inline mono text-[10px] text-slate-500">--</span>
+            <div class="placard-group">
+              <span id="liveDecayBadge" class="placard-score mono">当前可获 +1000</span>
+              <span class="placard-sep">/</span>
+              <span id="postCredit" class="placard-muted mono">--</span>
             </div>
           </div>
 
-          <!-- Canvas Viewport -->
-          <div class="relative bg-[#05070c] min-h-[300px] sm:min-h-[420px] max-h-[540px] flex items-center justify-center p-3">
-            <canvas id="playCanvas" width="512" height="512" class="max-w-full max-h-[500px] w-auto h-auto object-contain block rounded-lg shadow-2xl"></canvas>
-            <div id="resultBanner" class="hidden absolute inset-x-4 bottom-4 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium backdrop-blur-md border shadow-xl"></div>
+          <div class="artwork-matte">
+            <canvas id="playCanvas" width="512" height="512"></canvas>
+            <div id="resultBanner" class="result-banner hidden" role="status"></div>
           </div>
 
-          <!-- Action Control Strip -->
-          <div class="px-4 py-3 border-t border-white/5 flex flex-wrap items-center justify-between gap-2 bg-black/20">
-            <div class="flex items-center gap-2 flex-wrap">
-              <button id="btnPlayStart" class="px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold text-xs sm:text-sm transition cursor-pointer shadow-lg shadow-cyan-500/20">🎲 下一题 <span class="mono text-[10px] opacity-70 ml-0.5">Space</span></button>
-              <button id="btnPlayStop" disabled class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 disabled:opacity-35 text-slate-200 border border-white/10 text-xs font-medium transition cursor-pointer">停止</button>
-              <button id="btnHint" disabled class="px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 disabled:opacity-35 text-amber-200 border border-amber-400/25 text-xs font-medium transition cursor-pointer">💡 提示 <span class="mono text-[10px] opacity-75">-100</span></button>
-              <button id="btnRevealFull" class="hidden px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-400/30 text-xs font-medium transition cursor-pointer">⚡ 解锁原图</button>
+          <div class="stage-controls">
+            <div class="control-group">
+              <button id="btnPlayStart" type="button" class="btn-primary">
+                下一题 <span class="btn-key mono">Space</span>
+              </button>
+              <button id="btnPlayStop" type="button" class="btn-secondary" disabled>停止</button>
+              <button id="btnHint" type="button" class="btn-warn" disabled>提示 <span class="mono">-100</span></button>
+              <button id="btnRevealFull" type="button" class="btn-ok hidden">解锁原图</button>
             </div>
 
-            <div class="flex items-center gap-2">
-              <select id="selSeriesFilter" class="bg-black/40 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-400 max-w-[140px]" title="筛选作品专场（仅 Danbooru 模式）">
+            <div class="control-group">
+              <select id="selSeriesFilter" class="field-select series-select" title="筛选作品专场（仅 Danbooru 模式）">
                 <option value="all">全作品混合</option>
               </select>
-              <button id="btnAudio" class="px-2.5 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10 text-xs mono transition cursor-pointer">🔇</button>
+              <button id="btnAudio" type="button" class="icon-btn mono" aria-pressed="false" title="切换延迟音频提示">🔇</button>
             </div>
           </div>
         </div>
 
-        <!-- 4 Choice Cards -->
-        <div class="glass rounded-2xl p-4 space-y-2.5">
-          <div class="flex items-center justify-between text-xs">
-            <span class="text-slate-300 font-medium">抢答猜角色 <span class="text-slate-500 font-normal ml-1">快捷键 1-4 / A-D</span></span>
-            <span id="simTagHint" class="mono text-[11px] text-slate-500">提示已隐藏（按 H 解锁）</span>
+        <div class="choices-panel">
+          <div class="choices-head">
+            <h2 class="section-heading">抢答猜角色<span class="section-sub">快捷键 1-4 / A-D</span></h2>
+            <span id="simTagHint" class="hint-line mono">提示已隐藏（按 H 解锁）</span>
           </div>
-          <div id="choicesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div class="col-span-full py-6 text-center text-xs text-slate-500">点击「🎲 下一题」或按 Space 开始解码</div>
+          <div id="choicesGrid" class="choices-grid">
+            <div class="choices-empty">点击「下一题」或按 Space 开始 204 零载荷显影</div>
           </div>
         </div>
       </section>
 
-      <!-- Right Telemetry Rail (4 cols) -->
-      <aside class="lg:col-span-4 space-y-3.5">
-        <!-- Progressive 4-Tier Ladder -->
-        <div class="glass rounded-2xl p-3.5 space-y-2.5">
-          <div class="flex items-center justify-between text-xs">
-            <span class="font-semibold text-slate-200">渐进清晰度阶梯</span>
-            <span id="kpiHuffSave" class="mono text-[11px] text-indigo-300">哈夫曼 --%</span>
+      <!-- Lightweight Collapsible 204 Telemetry Rail -->
+      <aside id="telemetryRail" class="telemetry-rail" aria-label="204 零载荷协议遥测">
+        <div class="rail-section">
+          <div class="rail-head">
+            <h3 class="rail-title">渐进清晰度阶梯</h3>
+            <span id="kpiHuffSave" class="rail-meta mono">哈夫曼 --%</span>
           </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div id="ladderL1" class="rounded-xl p-2.5 glass-soft text-xs transition">
-              <div class="flex justify-between mono"><span class="font-semibold text-slate-200">L1 · 64px</span><span class="text-cyan-400">轮廓</span></div>
-              <div class="text-[10px] text-slate-500 mt-0.5 truncate" data-meta>待机</div>
+          <div class="ladder-grid">
+            <div id="ladderL1" class="ladder-item">
+              <div class="ladder-row mono"><span class="ladder-name">L1 · 64px</span><span class="ladder-tag">轮廓</span></div>
+              <div class="ladder-meta truncate" data-meta>待机</div>
             </div>
-            <div id="ladderL2" class="rounded-xl p-2.5 glass-soft text-xs transition">
-              <div class="flex justify-between mono"><span class="font-semibold text-slate-200">L2 · 128px</span><span class="text-emerald-400">五官</span></div>
-              <div class="text-[10px] text-slate-500 mt-0.5 truncate" data-meta>待机</div>
+            <div id="ladderL2" class="ladder-item">
+              <div class="ladder-row mono"><span class="ladder-name">L2 · 128px</span><span class="ladder-tag">五官</span></div>
+              <div class="ladder-meta truncate" data-meta>待机</div>
             </div>
-            <div id="ladderL3" class="rounded-xl p-2.5 glass-soft text-xs transition">
-              <div class="flex justify-between mono"><span class="font-semibold text-slate-200">L3 · 256px</span><span class="text-amber-400">细节</span></div>
-              <div class="text-[10px] text-slate-500 mt-0.5 truncate" data-meta>待机</div>
+            <div id="ladderL3" class="ladder-item">
+              <div class="ladder-row mono"><span class="ladder-name">L3 · 256px</span><span class="ladder-tag">细节</span></div>
+              <div class="ladder-meta truncate" data-meta>待机</div>
             </div>
-            <div id="ladderL4" class="rounded-xl p-2.5 glass-soft text-xs transition">
-              <div class="flex justify-between mono"><span class="font-semibold text-slate-200">L4 · 原比例</span><span class="text-indigo-400">超清</span></div>
-              <div class="text-[10px] text-slate-500 mt-0.5 truncate" data-meta>待机</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Signal & Reveal Controls -->
-        <div class="glass rounded-2xl p-3.5 space-y-3 text-xs">
-          <div class="flex items-center justify-between">
-            <span class="font-semibold text-slate-200">显影与信道调制</span>
-            <button id="btnKickRouter" class="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/25 text-[11px] font-medium transition cursor-pointer">⚡ 踢路由器</button>
-          </div>
-          <div>
-            <select id="selRevealMode" class="w-full bg-black/40 border border-white/10 rounded-xl px-2.5 py-1.5 text-xs text-cyan-200 focus:outline-none focus:border-cyan-400">
-              <option value="scanline" selected>📺 逐行扫描（带霓虹光标）</option>
-              <option value="scatter">🌌 随机星尘显影</option>
-              <option value="spiral">🌀 中心向外扩散</option>
-              <option value="edge_in">🛡️ 边缘向中心收缩（防秒杀）</option>
-            </select>
-          </div>
-          <div class="grid grid-cols-3 gap-2.5 text-[11px]">
-            <div>
-              <div class="flex justify-between mb-1"><span class="text-slate-400">并发</span><span id="valLanes" class="mono text-cyan-300">32</span></div>
-              <input id="rngLanes" type="range" min="8" max="64" step="8" value="32" class="w-full accent-cyan-400 cursor-pointer" />
-            </div>
-            <div>
-              <div class="flex justify-between mb-1"><span class="text-slate-400">倍速</span><span id="valMult" class="mono text-indigo-300">12x</span></div>
-              <input id="rngMult" type="range" min="1" max="30" step="1" value="12" class="w-full accent-indigo-400 cursor-pointer" />
-            </div>
-            <div>
-              <div class="flex justify-between mb-1"><span class="text-slate-400">抖动</span><span id="valJitter" class="mono text-amber-300">2ms</span></div>
-              <input id="rngJitter" type="range" min="0" max="12" step="1" value="2" class="w-full accent-amber-400 cursor-pointer" />
+            <div id="ladderL4" class="ladder-item">
+              <div class="ladder-row mono"><span class="ladder-name">L4 · 原比例</span><span class="ladder-tag">超清</span></div>
+              <div class="ladder-meta truncate" data-meta>待机</div>
             </div>
           </div>
         </div>
 
-        <!-- Oscilloscope -->
-        <div class="glass rounded-2xl p-3.5 space-y-2">
-          <div class="flex items-center justify-between text-xs">
-            <span class="font-semibold text-slate-200">16 槽延迟示波器</span>
-            <span id="histMeta" class="mono text-[11px] text-slate-400">0 reqs</span>
+        <div class="rail-section">
+          <div class="rail-head">
+            <h3 class="rail-title">显影与信道调制</h3>
+            <button id="btnKickRouter" type="button" class="btn-danger-ghost">踢路由器</button>
           </div>
-          <div class="bg-black/45 rounded-xl border border-white/5 p-2">
-            <canvas id="histCanvas" width="420" height="115" class="w-full h-28 block"></canvas>
+          <select id="selRevealMode" class="field-select" style="width: 100%;" aria-label="显影扫描方式">
+            <option value="scanline" selected>逐行扫描（带扫描光标）</option>
+            <option value="scatter">随机星尘显影</option>
+            <option value="spiral">中心向外扩散</option>
+            <option value="edge_in">边缘向中心收缩（防秒杀）</option>
+          </select>
+          <div class="slider-row">
+            <div>
+              <div class="slider-label"><span>并发</span><span id="valLanes" class="slider-val mono">32</span></div>
+              <input id="rngLanes" type="range" min="8" max="64" step="8" value="32" />
+            </div>
+            <div>
+              <div class="slider-label"><span>倍速</span><span id="valMult" class="slider-val mono">12x</span></div>
+              <input id="rngMult" type="range" min="1" max="30" step="1" value="12" />
+            </div>
+            <div>
+              <div class="slider-label"><span>抖动</span><span id="valJitter" class="slider-val mono">2ms</span></div>
+              <input id="rngJitter" type="range" min="0" max="12" step="1" value="2" />
+            </div>
           </div>
-          <div class="flex items-center justify-between text-[10px] mono text-slate-500">
+        </div>
+
+        <div class="rail-section">
+          <div class="rail-head">
+            <h3 class="rail-title">16 槽延迟示波器</h3>
+            <span id="histMeta" class="rail-meta mono">0 reqs</span>
+          </div>
+          <div class="scope-frame">
+            <canvas id="histCanvas" width="420" height="115"></canvas>
+          </div>
+          <div class="scope-stats mono">
             <span id="kpiHeaderBurn">Header: 0.0 KB</span>
             <span id="kpiCrc">CRC OK: 0 · ARQ: 0 · Fallback: 0</span>
           </div>
         </div>
 
-        <!-- DevTools 204 Waterfall -->
-        <div class="glass rounded-2xl overflow-hidden">
-          <div class="px-3.5 py-2 bg-black/35 border-b border-white/5 flex items-center justify-between">
-            <div class="flex items-center gap-1.5">
-              <span class="w-2 h-2 rounded-full bg-rose-500/80"></span>
-              <span class="w-2 h-2 rounded-full bg-amber-500/80"></span>
-              <span class="w-2 h-2 rounded-full bg-emerald-500/80"></span>
-              <span class="mono text-[11px] text-slate-300 ml-1">Network // 204</span>
-            </div>
-            <span class="mono text-[10px] text-emerald-400">Body: 0 B</span>
+        <div class="rail-section">
+          <div class="rail-head">
+            <h3 class="rail-title mono">Network // 204</h3>
+            <span class="rail-meta mono">Body: 0 B</span>
           </div>
-          <div id="waterfallList" class="scroll-thin h-44 overflow-y-auto divide-y divide-white/5 bg-black/25 mono text-[10px]">
-            <div class="px-3 py-8 text-center text-slate-500">等待 204 零载荷请求流...</div>
+          <div id="waterfallList" class="waterfall-box scroll-thin mono">
+            <div class="waterfall-empty">等待 204 零载荷请求流...</div>
           </div>
         </div>
       </aside>
     </div>
 
     <!-- ENCODER WORKSHOP VIEW -->
-    <div id="viewEncode" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4">
-      <section class="lg:col-span-6 glass rounded-2xl p-5 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+    <div id="viewEncode" class="workshop-layout hidden">
+      <section class="studio-sheet">
+        <div class="sheet-header">
           <div>
-            <h2 class="text-sm font-bold text-white">1. 准备角色图与干扰项</h2>
-            <p class="text-[11px] text-slate-400 mt-0.5">支持本地图片或 Danbooru 随机拉取，自动保持原图比例</p>
+            <h2 class="section-heading">准备角色图与干扰项</h2>
+            <p class="sheet-desc">支持上传本地图片或从 Danbooru 随机拉图，自动保持原图比例。</p>
           </div>
-          <div class="flex items-center gap-2">
-            <button id="btnEncRandomDanbooru" class="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 font-medium text-xs cursor-pointer transition">🎲 随机拉图</button>
-            <label class="px-3 py-1.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold text-xs cursor-pointer transition">
+          <div class="control-group">
+            <button id="btnEncRandomDanbooru" type="button" class="btn-secondary">随机拉图</button>
+            <label class="btn-primary">
               上传图片
               <input id="encFileInput" type="file" accept="image/*" class="hidden" />
             </label>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-center">
-          <div class="sm:col-span-5 glass-soft rounded-xl p-2 flex flex-col items-center">
-            <div class="w-full h-[210px] flex items-center justify-center bg-black/40 rounded-lg overflow-hidden">
-              <canvas id="encPreview" width="512" height="512" class="max-w-full max-h-full w-auto h-auto object-contain rounded"></canvas>
+        <div class="workshop-form-grid">
+          <div>
+            <div class="enc-preview-box">
+              <canvas id="encPreview" width="512" height="512"></canvas>
             </div>
-            <span id="encDimLabel" class="mono text-[10px] text-slate-500 mt-1.5">最长边 ≤ 768px</span>
+            <span id="encDimLabel" class="enc-dim-label mono">最长边 ≤ 768px</span>
           </div>
-          <div class="sm:col-span-7 space-y-2 text-xs">
-            <div><label class="block text-emerald-300 font-medium mb-1">正确答案</label><input id="inpAns" type="text" placeholder="角色名称" class="w-full bg-black/40 border border-emerald-500/35 rounded-xl px-3 py-1.5 text-slate-100 focus:outline-none focus:border-emerald-400" /></div>
-            <div><label class="block text-slate-400 mb-1">干扰项 1</label><input id="inpD1" type="text" placeholder="相似发色/发型角色" class="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-slate-100 focus:outline-none focus:border-cyan-400" /></div>
-            <div><label class="block text-slate-400 mb-1">干扰项 2</label><input id="inpD2" type="text" placeholder="高相似度角色" class="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-slate-100 focus:outline-none focus:border-cyan-400" /></div>
-            <div><label class="block text-slate-400 mb-1">干扰项 3</label><input id="inpD3" type="text" placeholder="同作品/同风格角色" class="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-slate-100 focus:outline-none focus:border-cyan-400" /></div>
-            <div><label class="block text-slate-400 mb-1">特征标签（用于提示）</label><input id="inpTags" type="text" placeholder="如: silver_hair, red_eyes" class="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-1.5 text-slate-100 mono focus:outline-none focus:border-cyan-400" /></div>
+
+          <div class="form-stack">
+            <div>
+              <label for="inpAns" class="field-label is-answer">正确答案</label>
+              <input id="inpAns" type="text" class="field-input" placeholder="角色名称" />
+            </div>
+            <div>
+              <label for="inpD1" class="field-label">干扰项 1</label>
+              <input id="inpD1" type="text" class="field-input" placeholder="相似发色或发型角色" />
+            </div>
+            <div>
+              <label for="inpD2" class="field-label">干扰项 2</label>
+              <input id="inpD2" type="text" class="field-input" placeholder="高相似度角色" />
+            </div>
+            <div>
+              <label for="inpD3" class="field-label">干扰项 3</label>
+              <input id="inpD3" type="text" class="field-input" placeholder="同作品或同风格角色" />
+            </div>
+            <div>
+              <label for="inpTags" class="field-label">特征标签（用于提示）</label>
+              <input id="inpTags" type="text" class="field-input mono" placeholder="如: silver_hair, red_eyes" />
+            </div>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-            <input id="chkCompactV3" type="checkbox" checked class="accent-cyan-400" />
-            <span>紧凑 v3 格式（体积缩减 ~78%）</span>
+        <div class="workshop-footer">
+          <label class="check-label">
+            <input id="chkCompactV3" type="checkbox" checked />
+            <span>紧凑 v3 格式（体积缩减约 78%）</span>
           </label>
-          <div class="flex items-center gap-2 flex-wrap">
-            <button id="btnBuildZbp" class="px-4 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-semibold text-xs transition cursor-pointer">生成延迟谱</button>
-            <button id="btnDownloadZbp" disabled class="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-35 text-emerald-300 border border-emerald-400/30 font-medium text-xs transition cursor-pointer">下载 .zbp</button>
-            <button id="btnTestMyZbp" disabled class="px-3.5 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 disabled:opacity-35 text-indigo-200 border border-indigo-400/30 font-medium text-xs transition cursor-pointer">立即试玩</button>
+          <div class="control-group">
+            <button id="btnBuildZbp" type="button" class="btn-primary">生成延迟谱</button>
+            <button id="btnDownloadZbp" type="button" class="btn-ok" disabled>下载 .zbp</button>
+            <button id="btnTestMyZbp" type="button" class="btn-secondary" disabled>立即试玩</button>
           </div>
         </div>
       </section>
 
-      <section class="lg:col-span-6 glass rounded-2xl p-5 space-y-3 flex flex-col">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-bold text-white">2. 延迟谱预览</h2>
-          <button id="btnCopySnippet" disabled class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-35 text-slate-200 text-xs mono cursor-pointer">复制片段</button>
+      <section class="studio-sheet">
+        <div class="sheet-header">
+          <div>
+            <h2 class="section-heading">延迟谱输出与预览</h2>
+            <p class="sheet-desc">四层渐进 WebP 字节流经哈夫曼零延迟重映射与 CRC32 封包。</p>
+          </div>
+          <button id="btnCopySnippet" type="button" class="btn-secondary mono" disabled>复制片段</button>
         </div>
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-          <div class="glass-soft rounded-xl p-2.5"><div class="text-[10px] text-slate-400">四层 WebP</div><div id="stBytes" class="mono text-sm font-bold text-cyan-300 mt-0.5">--</div></div>
-          <div class="glass-soft rounded-xl p-2.5"><div class="text-[10px] text-slate-400">204 符号数</div><div id="stSyms" class="mono text-sm font-bold text-amber-300 mt-0.5">--</div></div>
-          <div class="glass-soft rounded-xl p-2.5"><div class="text-[10px] text-slate-400">哈夫曼省时</div><div id="stSave" class="mono text-sm font-bold text-emerald-400 mt-0.5">--</div></div>
-          <div class="glass-soft rounded-xl p-2.5"><div class="text-[10px] text-slate-400">文件体积</div><div id="stFileSize" class="mono text-sm font-bold text-indigo-300 mt-0.5">--</div></div>
+
+        <div class="metrics-strip">
+          <div>
+            <div class="metric-cell-label">四层 WebP</div>
+            <div id="stBytes" class="metric-cell-val mono">--</div>
+          </div>
+          <div>
+            <div class="metric-cell-label">204 符号数</div>
+            <div id="stSyms" class="metric-cell-val mono">--</div>
+          </div>
+          <div>
+            <div class="metric-cell-label">哈夫曼省时</div>
+            <div id="stSave" class="metric-cell-val mono">--</div>
+          </div>
+          <div>
+            <div class="metric-cell-label">文件体积</div>
+            <div id="stFileSize" class="metric-cell-val mono">--</div>
+          </div>
         </div>
-        <textarea id="zbpPreviewBox" readonly rows="11" class="w-full flex-1 bg-black/45 border border-white/10 rounded-xl p-3 mono text-[11px] text-cyan-200/90 scroll-thin focus:outline-none" placeholder="上传本地图片或点击「随机拉图」，生成可分发的 .zbp 文件..."></textarea>
+
+        <textarea id="zbpPreviewBox" readonly rows="12" class="field-textarea mono scroll-thin" placeholder="上传本地图片或点击「随机拉图」，生成可分发的 .zbp 文件..."></textarea>
       </section>
     </div>
-  </div>
-  <script>
-    // ============== Utilities & Audio ==============
-    function showToast(msg, tone = 'cyan') {
-      const box = document.getElementById('toastBox');
-      const colors = {
-        cyan: 'bg-slate-900/95 border-cyan-400/40 text-cyan-200',
-        emerald: 'bg-slate-900/95 border-emerald-400/40 text-emerald-200',
-        rose: 'bg-slate-900/95 border-rose-400/40 text-rose-200',
-        amber: 'bg-slate-900/95 border-amber-400/40 text-amber-200'
-      };
-      const el = document.createElement('div');
-      el.className = `px-3.5 py-2 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md ${colors[tone] || colors.cyan}`;
-      el.textContent = msg;
-      box.appendChild(el);
-      setTimeout(() => el.remove(), 2800);
-    }
-
-    function fisherYatesShuffle(arr) {
-      const a = [...arr];
-      for (let i = a.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [a[i], a[j]] = [a[j], a[i]];
-      }
-      return a;
-    }
-
-    const CRC_TABLE = (() => {
-      const t = new Uint32Array(256);
-      for (let i = 0; i < 256; i++) {
-        let c = i;
-        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
-        t[i] = c >>> 0;
-      }
-      return t;
-    })();
-
-    function crc32(bytes) {
-      let c = 0xFFFFFFFF;
-      for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
-      return (c ^ 0xFFFFFFFF) >>> 0;
-    }
-
-    function utf8ToB64(str) {
-      const bytes = new TextEncoder().encode(str);
-      let bin = '';
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      return btoa(bin);
-    }
-
-    function b64ToUtf8(b64) {
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return new TextDecoder().decode(bytes);
-    }
-
-    let audioCtx = null, audioEnabled = false;
-    function playSymbolTone(slot) {
-      if (!audioEnabled) return;
-      try {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
-        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = 340 + slot * 72;
-        gain.gain.setValueAtTime(0.022, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.045);
-        osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start(); osc.stop(audioCtx.currentTime + 0.05);
-      } catch (_) {}
-    }
-
-    // ============== Shared Roster + Fallback (for file://) ==============
-    const FALLBACK_ROSTER = [
-      {"tag": "hatsune_miku", "name": "初音未来 (Hatsune Miku)", "cp": "vocaloid", "series": "Vocaloid", "app": ["aqua_hair", "twintails", "aqua_eyes", "long_hair"]},
-      {"tag": "furina_(genshin_impact)", "name": "芙宁娜 (Furina)", "cp": "genshin", "series": "原神", "app": ["white_hair", "blue_hair", "heterochromia", "hat", "short_hair"]},
-      {"tag": "hu_tao_(genshin_impact)", "name": "胡桃 (Hu Tao)", "cp": "genshin", "series": "原神", "app": ["brown_hair", "twintails", "red_eyes", "hat", "long_hair"]},
-      {"tag": "firefly_(honkai:_star_rail)", "name": "流萤 (Firefly)", "cp": "hsr", "series": "崩坏：星穹铁道", "app": ["silver_hair", "long_hair", "purple_eyes", "hairband"]},
-      {"tag": "hoshino_(blue_archive)", "name": "小鸟游星野 (Hoshino)", "cp": "blue_archive", "series": "蔚蓝档案", "app": ["pink_hair", "long_hair", "ahoge", "heterochromia", "halo"]},
-      {"tag": "artoria_pendragon_(fate)", "name": "阿尔托莉雅 (Saber)", "cp": "fate", "series": "Fate", "app": ["blonde_hair", "ahoge", "green_eyes", "hair_bun"]},
-      {"tag": "frieren", "name": "芙莉莲 (Frieren)", "cp": "frieren", "series": "葬送的芙莉莲", "app": ["white_hair", "silver_hair", "twintails", "green_eyes", "elf"]},
-      {"tag": "rem_(re:zero)", "name": "雷姆 (Rem)", "cp": "rezero", "series": "Re:0", "app": ["blue_hair", "short_hair", "blue_eyes", "maid"]},
-      {"tag": "gotoh_hitori", "name": "后藤一里 (波奇酱)", "cp": "bocchi", "series": "孤独摇滚", "app": ["pink_hair", "long_hair", "blue_eyes", "hair_ornament"]},
-      {"tag": "hakurei_reimu", "name": "博丽灵梦 (Reimu)", "cp": "touhou", "series": "东方Project", "app": ["brown_hair", "red_ribbon", "brown_eyes", "long_hair"]},
-      {"tag": "ellen_joe", "name": "艾莲·乔 (Ellen Joe)", "cp": "zzz", "series": "绝区零", "app": ["black_hair", "short_hair", "red_eyes", "maid", "tail"]},
-      {"tag": "2b_(nier:automata)", "name": "2B (NieR:Automata)", "cp": "nier", "series": "尼尔：机械纪元", "app": ["white_hair", "short_hair", "blindfold", "black_dress"]}
-    ];
-    let ROSTER = [...FALLBACK_ROSTER];
-
-    // ============== Smart Randomization Engine ==============
-    const HISTORY_KEY = 'zbp204_recent_history_v1';
-    const RECENT_LIMIT = 30;
-
-    function loadRecentHistory() {
-      try {
-        const raw = localStorage.getItem(HISTORY_KEY);
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed : [];
-      } catch (_) { return []; }
-    }
-    function recordRecent(id) {
-      if (!id) return;
-      const list = loadRecentHistory().filter((x) => x !== id);
-      list.unshift(id);
-      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, RECENT_LIMIT))); } catch (_) {}
-    }
-
-    function weightedPick(items, weights) {
-      const total = weights.reduce((a, b) => a + b, 0);
-      if (total <= 0) return items[Math.floor(Math.random() * items.length)];
-      let r = Math.random() * total;
-      for (let i = 0; i < items.length; i++) {
-        r -= weights[i];
-        if (r <= 0) return items[i];
-      }
-      return items[items.length - 1];
-    }
-
-    function buildBalancedDeck(items, getCp, getId) {
-      const recentSet = new Set(loadRecentHistory());
-      const fresh = items.filter((x) => !recentSet.has(getId(x)));
-      const stale = items.filter((x) => recentSet.has(getId(x)));
-
-      function interleave(subset) {
-        const buckets = new Map();
-        for (const it of subset) {
-          const cp = getCp(it) || 'other';
-          if (!buckets.has(cp)) buckets.set(cp, []);
-          buckets.get(cp).push(it);
-        }
-        for (const [k, arr] of buckets.entries()) buckets.set(k, fisherYatesShuffle(arr));
-        const out = [];
-        let lastCp = null;
-        while (true) {
-          const active = [...buckets.keys()].filter((k) => buckets.get(k).length > 0);
-          if (active.length === 0) break;
-          const cands = active.filter((k) => k !== lastCp);
-          const pool = cands.length > 0 ? cands : active;
-          const weights = pool.map((k) => Math.sqrt(buckets.get(k).length));
-          const chosenCp = weightedPick(pool, weights);
-          out.push(buckets.get(chosenCp).pop());
-          lastCp = chosenCp;
-        }
-        return out;
-      }
-      return [...interleave(fresh), ...interleave(stale)];
-    }
-
-    function tagWeight(t) {
-      if (t.endsWith('_hair')) return 3.0;
-      if (['twintails', 'ahoge', 'short_hair', 'long_hair', 'very_long_hair', 'braid', 'ponytail', 'side_ponytail', 'hat', 'animal_ears', 'horns', 'halo'].includes(t)) return 2.0;
-      if (t.endsWith('_eyes') || t === 'heterochromia') return 1.5;
-      return 1.0;
-    }
-
-    function pickSimilarDistractors(target, liveTagsSet) {
-      const tSet = new Set([...(target.app || []), ...(liveTagsSet || [])]);
-      const scored = ROSTER
-        .filter((c) => c.tag !== target.tag)
-        .map((cand) => {
-          const cSet = new Set(cand.app || []);
-          const all = new Set([...tSet, ...cSet]);
-          let inter = 0, uni = 0;
-          const shared = [];
-          for (const tag of all) {
-            const w = tagWeight(tag);
-            uni += w;
-            if (tSet.has(tag) && cSet.has(tag)) { inter += w; shared.push(tag); }
-          }
-          const appSim = uni > 0 ? inter / uni : 0;
-          const sameCp = cand.cp === target.cp ? 0.22 : 0;
-          return { cand, score: appSim * 0.78 + sameCp, shared };
-        })
-        .sort((a, b) => b.score - a.score);
-
-      const remaining = scored.slice(0, 12);
-      const picked = [];
-      let sameCpCount = 0;
-      const temp = 0.16;
-
-      while (picked.length < 3 && remaining.length > 0) {
-        const maxS = Math.max(...remaining.map((x) => x.score));
-        const weights = remaining.map((x) => {
-          let w = Math.exp((x.score - maxS) / temp);
-          if (x.cand.cp === target.cp && sameCpCount >= 2) w *= 0.25;
-          return w;
-        });
-        const chosen = weightedPick(remaining, weights);
-        const idx = remaining.indexOf(chosen);
-        if (idx >= 0) remaining.splice(idx, 1);
-        picked.push(chosen);
-        if (chosen.cand.cp === target.cp) sameCpCount++;
-      }
-
-      return {
-        choices: fisherYatesShuffle([target.name, ...picked.map((x) => x.cand.name)]),
-        topShared: picked[0] && picked[0].shared.length ? picked[0].shared : (target.app || []).slice(0, 3)
-      };
-    }
-
-    // ============== Danbooru API + Strict Filter ==============
-    const BAD_TAGS = new Set(['1boy', '2girls', 'multiple_girls', 'multiple_boys', 'comic', '4koma', 'monochrome', 'greyscale']);
-
-    function wrapWithWorker(targetUrl) {
-      const base = (document.getElementById('inpWorkerUrl')?.value || '').trim().replace(/\/+$/, '');
-      return base ? `${base}/?url=${encodeURIComponent(targetUrl)}` : targetUrl;
-    }
-
-    function isAllowedRating(r) {
-      const allowPg13 = document.getElementById('chkPg13')?.checked !== false;
-      return allowPg13 ? (r === 'g' || r === 's') : (r === 'g');
-    }
-
-    function filterValidPosts(posts, minScore = 0) {
-      return posts.filter((p) => {
-        if (!isAllowedRating(p.rating) || p.tag_count_character !== 1) return false;
-        if ((p.score || 0) < minScore) return false;
-        if ((p.image_width || 0) < 512 || (p.image_height || 0) < 512) return false;
-        if (!['jpg', 'png', 'webp'].includes(p.file_ext) || (!p.large_file_url && !p.file_url)) return false;
-        const gtags = new Set((p.tag_string_general || '').split(' '));
-        if (!gtags.has('1girl')) return false;
-        for (const bt of BAD_TAGS) if (gtags.has(bt)) return false;
-        return true;
-      });
-    }
-
-    function pickRankWeightedPost(valid) {
-      const ranked = [...valid].sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 30);
-      const weights = ranked.map((_, i) => 1 / Math.pow(i + 3, 0.7));
-      return weightedPick(ranked, weights);
-    }
-
-    async function fetchRandomDanbooruFemaleImage(charObj) {
-      const q = encodeURIComponent(`${charObj.tag} order:score`);
-      const resp = await fetch(wrapWithWorker(`https://danbooru.donmai.us/posts.json?tags=${q}&limit=100`));
-      if (!resp.ok) throw new Error(`Danbooru API HTTP ${resp.status}`);
-      const posts = await resp.json();
-      if (!Array.isArray(posts)) {
-        throw new Error(`Danbooru API 返回异常: ${posts?.message || posts?.reason || '非数组响应'}`);
-      }
-
-      let valid = filterValidPosts(posts, 10);
-      if (valid.length === 0) valid = filterValidPosts(posts, 0);
-      if (valid.length === 0) {
-        const allowPg13 = document.getElementById('chkPg13')?.checked !== false;
-        const rTag = allowPg13 ? 'rating:g,s' : 'rating:g';
-        const q2 = encodeURIComponent(`${charObj.tag} ${rTag}`);
-        const r2 = await fetch(wrapWithWorker(`https://danbooru.donmai.us/posts.json?tags=${q2}&limit=100`));
-        if (!r2.ok) throw new Error(`Danbooru Fallback HTTP ${r2.status}`);
-        const p2 = await r2.json();
-        if (!Array.isArray(p2)) {
-          throw new Error(`Danbooru Fallback 返回异常: ${p2?.message || p2?.reason || '非数组响应'}`);
-        }
-        valid = filterValidPosts(p2, 5);
-        if (valid.length === 0) valid = filterValidPosts(p2, 0);
-      }
-      if (valid.length === 0) throw new Error(`未找到 ${charObj.name} 的符合条件高清单人图`);
-
-      const picked = pickRankWeightedPost(valid);
-      const rawImgUrl = picked.large_file_url || picked.file_url;
-      const imgUrl = wrapWithWorker(rawImgUrl);
-
-      let bmp = null;
-      try {
-        const imgResp = await fetch(imgUrl, { mode: 'cors', referrerPolicy: 'no-referrer' });
-        if (!imgResp.ok) throw new Error(`CDN HTTP ${imgResp.status}`);
-        bmp = await createImageBitmap(await imgResp.blob());
-      } catch (fetchErr) {
-        throw new Error(`图片 CDN 跨域受限或加载失败，请在右上角「设置」中配置跨域代理（自建 VPS / CF Worker）或切至内置 .zbp 题池 (${fetchErr.message})`);
-      }
-
-      const maxEdge = 768;
-      const scale = Math.min(1, maxEdge / Math.max(bmp.width, bmp.height));
-      const tw = Math.max(16, Math.round(bmp.width * scale));
-      const th = Math.max(16, Math.round(bmp.height * scale));
-      const c = document.createElement('canvas');
-      c.width = tw; c.height = th;
-      const ctx = c.getContext('2d');
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(bmp, 0, 0, tw, th);
-      if (bmp.close) bmp.close();
-
-      const gtags = (picked.tag_string_general || '').split(' ').filter((t) =>
-        t.endsWith('_hair') || t.endsWith('_eyes') || ['twintails', 'ahoge', 'hat', 'ribbon', 'horns', 'halo', 'animal_ears'].includes(t)
-      );
-      return { canvas: c, postId: picked.id, score: picked.score || 0, liveTags: new Set(gtags) };
-    }
-
-    // ============== ZBP-204 v2 / v3 Codec ==============
-    const LAYER_SPECS = [
-      { name: 'L1', size: 64,  q: 0.38 },
-      { name: 'L2', size: 128, q: 0.55 },
-      { name: 'L3', size: 256, q: 0.72 },
-      { name: 'L4', size: 768, q: 0.85 }
-    ];
-    const CHUNK_PAYLOAD = 64;
-
-    function canvasToBytes(srcCanvas, maxEdge, quality) {
-      const sw = srcCanvas.width || 512, sh = srcCanvas.height || 512;
-      const scale = Math.min(1, maxEdge / Math.max(sw, sh));
-      const tw = Math.max(16, Math.round(sw * scale)), th = Math.max(16, Math.round(sh * scale));
-      const tmp = document.createElement('canvas');
-      tmp.width = tw; tmp.height = th;
-      const ctx = tmp.getContext('2d');
-      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(srcCanvas, 0, 0, tw, th);
-
-      let mime = 'image/webp';
-      let dataUrl = tmp.toDataURL(mime, quality);
-      if (!dataUrl.startsWith('data:image/webp')) {
-        mime = 'image/jpeg';
-        const bgCanvas = document.createElement('canvas');
-        bgCanvas.width = tw; bgCanvas.height = th;
-        const bctx = bgCanvas.getContext('2d');
-        bctx.fillStyle = '#070b14';
-        bctx.fillRect(0, 0, tw, th);
-        bctx.drawImage(tmp, 0, 0);
-        dataUrl = bgCanvas.toDataURL(mime, quality);
-      }
-      const bin = atob(dataUrl.split(',')[1]);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return { bytes, mime };
-    }
-
-    function encodeLayerToDelays(rawBytes, stepMs) {
-      const chunks = [];
-      for (let off = 0; off < rawBytes.length; off += CHUNK_PAYLOAD) {
-        const slice = rawBytes.subarray(off, Math.min(off + CHUNK_PAYLOAD, rawBytes.length));
-        const c = crc32(slice);
-        const packed = new Uint8Array(slice.length + 4);
-        packed.set(slice, 0);
-        packed[slice.length] = (c >>> 24) & 0xFF; packed[slice.length + 1] = (c >>> 16) & 0xFF;
-        packed[slice.length + 2] = (c >>> 8) & 0xFF; packed[slice.length + 3] = c & 0xFF;
-        chunks.push(packed);
-      }
-      const freq = new Uint32Array(16);
-      for (const ch of chunks) for (let i = 0; i < ch.length; i++) { freq[(ch[i] >> 4) & 0x0F]++; freq[ch[i] & 0x0F]++; }
-      const order = Array.from({ length: 16 }, (_, i) => i).sort((a, b) => freq[b] - freq[a]);
-      const symToSlot = new Uint8Array(16), slotToSym = new Uint8Array(16);
-      order.forEach((sym, slot) => { symToSlot[sym] = slot; slotToSym[slot] = sym; });
-
-      let uSum = 0, hSum = 0;
-      const chunkSlots = chunks.map((ch) => {
-        const slots = new Uint8Array(ch.length * 2);
-        for (let i = 0; i < ch.length; i++) {
-          const hi = (ch[i] >> 4) & 0x0F, lo = ch[i] & 0x0F;
-          slots[i * 2] = symToSlot[hi]; slots[i * 2 + 1] = symToSlot[lo];
-          uSum += (hi + lo) * stepMs; hSum += (symToSlot[hi] + symToSlot[lo]) * stepMs;
-        }
-        return slots;
-      });
-      return {
-        rawLength: rawBytes.length, slotToSym, chunkSlots,
-        totalSymbols: chunkSlots.reduce((acc, a) => acc + a.length, 0),
-        savedPct: uSum > 0 ? Math.max(0, (1 - hSum / uSum) * 100) : 0
-      };
-    }
-
-    function encodeFullZBP(srcCanvas, meta, stepMs = 25) {
-      const layers = LAYER_SPECS.map((sp) => {
-        const { bytes, mime } = canvasToBytes(srcCanvas, sp.size, sp.q);
-        return { ...encodeLayerToDelays(bytes, stepMs), name: sp.name, size: sp.size, mime };
-      });
-      return { meta, stepMs, layers };
-    }
-
-    function serializeZBP(pkg, compactV3 = true) {
-      const header = compactV3
-        ? '# ZBP-204 Delay Score v3 (Compact Hex-Slot + Adaptive Progressive + Huffman + CRC32)'
-        : '# ZBP-204 Delay Score v2 (Adaptive Progressive + Huffman + CRC32)';
-      const lines = [header, `META:${utf8ToB64(JSON.stringify(pkg.meta))}`, `STEP:${pkg.stepMs}`];
-      for (const l of pkg.layers) {
-        lines.push(`LAYER:${l.name}:${l.mime}:${l.rawLength}:${Array.from(l.slotToSym).map((v) => v.toString(16)).join('')}`);
-        for (const ch of l.chunkSlots) {
-          if (compactV3) {
-            let hex = '';
-            for (let i = 0; i < ch.length; i++) hex += ch[i].toString(16);
-            lines.push(`S:${hex}`);
-          } else {
-            const msArr = new Array(ch.length);
-            for (let i = 0; i < ch.length; i++) msArr[i] = ch[i] * pkg.stepMs;
-            lines.push(`C:${msArr.join(',')}`);
-          }
-        }
-      }
-      return lines.join('\n');
-    }
-
-    const ALLOWED_LAYER_MIMES = new Set(['image/webp', 'image/jpeg', 'image/png']);
-
-    function getValidDims(dims) {
-      if (!Array.isArray(dims) || dims.length !== 2) return null;
-      const w = dims[0], h = dims[1];
-      if (Number.isInteger(w) && w > 0 && Number.isInteger(h) && h > 0) return [w, h];
-      return null;
-    }
-
-    function parseZBP(text) {
-      if (typeof text !== 'string' || !text.trim()) throw new Error('无效的 .zbp 延迟谱文件');
-      const lines = text.split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#'));
-      let meta = null, stepMs = 25, curLayer = null, seenData = false;
-      const layers = [];
-
-      for (const line of lines) {
-        if (line.startsWith('META:')) {
-          if (meta !== null) throw new Error('无效的 .zbp 文件: 存在重复的 META 行');
-          let jsonStr;
-          try {
-            jsonStr = b64ToUtf8(line.slice(5).trim());
-          } catch (_) {
-            throw new Error('META Base64 解码失败');
-          }
-          let parsed;
-          try {
-            parsed = JSON.parse(jsonStr);
-          } catch (_) {
-            throw new Error('META JSON 解析失败');
-          }
-          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            throw new Error('META 必须为 JSON 对象');
-          }
-          if (typeof parsed.answer !== 'string' || !parsed.answer.trim()) {
-            throw new Error('META.answer 必须为非空字符串');
-          }
-          if (!Array.isArray(parsed.choices) || parsed.choices.length === 0 || !parsed.choices.every((c) => typeof c === 'string' && c.trim().length > 0)) {
-            throw new Error('META.choices 必须为非空字符串数组');
-          }
-          if (parsed.dims !== undefined && !getValidDims(parsed.dims)) {
-            throw new Error('META.dims 必须为正整数二元组 [w, h]');
-          }
-          meta = parsed;
-        } else if (line.startsWith('STEP:')) {
-          if (seenData) throw new Error('STEP 行不能出现在 LAYER/S/C 数据之后');
-          const rawStep = line.slice(5).trim();
-          if (!/^\d+$/.test(rawStep)) throw new Error('STEP 必须为正整数');
-          const parsedStep = parseInt(rawStep, 10);
-          if (parsedStep <= 0) throw new Error('STEP 必须为正整数');
-          stepMs = Math.max(10, parsedStep);
-        } else if (line.startsWith('LAYER:')) {
-          seenData = true;
-          const parts = line.split(':');
-          if (parts.length !== 5) throw new Error('LAYER 行格式错误（必须恰好包含 5 段）');
-          const [, name, mime, rawLenStr, mapHex] = parts;
-          if (!name) throw new Error('LAYER 名称不能为空');
-          if (!ALLOWED_LAYER_MIMES.has(mime)) throw new Error(`不支持的 LAYER MIME 类型: ${mime}`);
-          if (!/^\d+$/.test(rawLenStr)) throw new Error(`LAYER ${name} 长度无效`);
-          const rawLength = parseInt(rawLenStr, 10);
-          if (!Number.isSafeInteger(rawLength) || rawLength <= 0) throw new Error(`LAYER ${name} 长度必须为正整数`);
-          if (!/^[0-9a-f]{16}$/i.test(mapHex)) throw new Error(`LAYER ${name} 映射表 mapHex 格式无效`);
-          const slotToSym = new Uint8Array(16);
-          const seenSyms = new Set();
-          for (let i = 0; i < 16; i++) {
-            const sym = parseInt(mapHex[i], 16);
-            if (seenSyms.has(sym)) throw new Error(`LAYER ${name} 映射表存在重复符号`);
-            seenSyms.add(sym);
-            slotToSym[i] = sym;
-          }
-          const sp = LAYER_SPECS.find((x) => x.name === name) || { size: 768 };
-          curLayer = { name, mime, rawLength, size: sp.size, slotToSym, chunkSlots: [], totalSymbols: 0, savedPct: 0, _u: 0, _h: 0 };
-          layers.push(curLayer);
-        } else if (line.startsWith('S:')) {
-          seenData = true;
-          if (!curLayer) throw new Error('S: 数据行出现在首个 LAYER 之前');
-          const hex = line.slice(2).trim();
-          if (!/^[0-9a-f]{10,}$/i.test(hex) || hex.length % 2 !== 0) {
-            throw new Error(`LAYER ${curLayer.name} S: 符号串格式或长度无效`);
-          }
-          const slots = new Uint8Array(hex.length);
-          let uSum = 0, hSum = 0;
-          for (let i = 0; i < hex.length; i++) {
-            const slot = parseInt(hex[i], 16);
-            slots[i] = slot; hSum += slot; uSum += curLayer.slotToSym[slot];
-          }
-          curLayer.chunkSlots.push(slots); curLayer.totalSymbols += slots.length;
-          curLayer._u += uSum; curLayer._h += hSum;
-        } else if (line.startsWith('C:')) {
-          seenData = true;
-          if (!curLayer) throw new Error('C: 数据行出现在首个 LAYER 之前');
-          const rawC = line.slice(2).trim();
-          const parts = rawC ? rawC.split(',').map((s) => s.trim()) : [];
-          if (parts.length < 10 || parts.length % 2 !== 0) {
-            throw new Error(`LAYER ${curLayer.name} C: 延迟序列长度无效`);
-          }
-          const slots = new Uint8Array(parts.length);
-          let uSum = 0, hSum = 0;
-          for (let i = 0; i < parts.length; i++) {
-            if (!/^\d+$/.test(parts[i])) throw new Error(`LAYER ${curLayer.name} C: 包含非整数延迟值`);
-            const val = parseInt(parts[i], 10);
-            const slot = Math.max(0, Math.min(15, Math.round(val / stepMs)));
-            slots[i] = slot; hSum += slot; uSum += curLayer.slotToSym[slot];
-          }
-          curLayer.chunkSlots.push(slots); curLayer.totalSymbols += slots.length;
-          curLayer._u += uSum; curLayer._h += hSum;
-        } else {
-          throw new Error(`无效的 .zbp 指令行: ${line.slice(0, 24)}`);
-        }
-      }
-
-      if (!meta || layers.length === 0) throw new Error('无效的 .zbp 延迟谱文件');
-
-      for (const l of layers) {
-        if (l.chunkSlots.length === 0) throw new Error(`LAYER ${l.name} 缺少数据块`);
-        let payloadTotal = 0;
-        for (let ci = 0; ci < l.chunkSlots.length; ci++) {
-          const slots = l.chunkSlots[ci];
-          const byteLen = slots.length / 2;
-          const dataLen = byteLen - 4;
-          if (dataLen <= 0) throw new Error(`LAYER ${l.name} 第 ${ci + 1} 块长度过短`);
-          const chunkBytes = new Uint8Array(byteLen);
-          for (let i = 0; i < byteLen; i++) {
-            chunkBytes[i] = (l.slotToSym[slots[i * 2]] << 4) | l.slotToSym[slots[i * 2 + 1]];
-          }
-          const payload = chunkBytes.subarray(0, dataLen);
-          const expectedCrc = ((chunkBytes[dataLen] << 24) | (chunkBytes[dataLen + 1] << 16) | (chunkBytes[dataLen + 2] << 8) | chunkBytes[dataLen + 3]) >>> 0;
-          if (crc32(payload) !== expectedCrc) {
-            throw new Error(`LAYER ${l.name} 第 ${ci + 1} 块 CRC32 校验失败`);
-          }
-          payloadTotal += dataLen;
-        }
-        if (payloadTotal !== l.rawLength) {
-          throw new Error(`LAYER ${l.name} 载荷总字节数 (${payloadTotal}) 与声明长度 (${l.rawLength}) 不一致`);
-        }
-        l.savedPct = l._u > 0 ? Math.max(0, (1 - l._h / l._u) * 100) : 0;
-        delete l._u;
-        delete l._h;
-      }
-
-      return { meta, stepMs, layers };
-    }
-
-    // ============== High-Performance ImageData Reveal + Game State ==============
-    const playCanvas = document.getElementById('playCanvas'), playCtx = playCanvas.getContext('2d');
-    const histCanvas = document.getElementById('histCanvas'), histCtx = histCanvas.getContext('2d');
-    const slotColors = ['#22d3ee','#34d399','#38bdf8','#4ade80','#a78bfa','#818cf8','#facc15','#fbbf24','#fb923c','#f97316','#fb7185','#f43f5e','#e879f9','#c084fc','#94a3b8','#64748b'];
-
-    const game = {
-      poolMode: 'danbooru',
-      seriesFilter: 'all',
-      danbooruDeck: [],
-      danbooruPtr: 0,
-      zbpDeck: [],      // items: { id, fileName, cp, url?, pkg?, loadingPromise? }
-      zbpPtr: 0,
-      pkg: null,
-      running: false,
-      loading: false,
-      answered: false,
-      hintUsed: false,
-      currentLayerIdx: 0,
-      decodeProgress: 0,
-      totalScore: 0,
-      streak: 0,
-      reqCount: 0,
-      headerBytes: 0,
-      crcOk: 0,
-      crcRetry: 0,
-      arqFallbacks: 0,
-      activeReveal: null,
-      slotCounts: new Uint32Array(16),
-      lanes: 32,
-      mult: 12,
-      jitter: 2,
-      revealMode: 'scanline',
-      burstJitterUntil: 0,
-      runToken: 0
-    };
-
-    function streakMultiplier(s) {
-      if (s >= 6) return 2.0;
-      if (s >= 3) return 1.5;
-      if (s >= 1) return 1.2;
-      return 1.0;
-    }
-
-    function currentPotentialScore() {
-      const base = Math.round(1000 - 850 * Math.pow(Math.min(1, Math.max(0, game.decodeProgress)), 0.72));
-      return Math.max(150, base);
-    }
-
-    function updateScoreHUD() {
-      document.getElementById('kpiTotalScore').textContent = String(game.totalScore);
-      document.getElementById('kpiStreak').textContent = `🔥 ${game.streak}`;
-      document.getElementById('kpiMultBadge').textContent = `×${streakMultiplier(game.streak).toFixed(1)}`;
-    }
-
-    function resolveRosterCp(answer, explicitCp) {
-      if (explicitCp && explicitCp !== 'pack' && explicitCp !== 'local') return explicitCp;
-      if (answer) {
-        const hit = ROSTER.find((c) => c.name === answer);
-        if (hit?.cp) return hit.cp;
-      }
-      return explicitCp || 'pack';
-    }
-
-    function syncSeriesFilterState() {
-      const sel = document.getElementById('selSeriesFilter');
-      if (!sel) return;
-      const isZbp = game.poolMode === 'zbp';
-      sel.disabled = isZbp;
-      sel.classList.toggle('opacity-50', isZbp);
-      sel.classList.toggle('cursor-not-allowed', isZbp);
-      sel.title = isZbp
-        ? '当前为 .zbp 题池模式，作品筛选仅在 Danbooru 实时 API 模式下可用'
-        : '筛选作品专场（仅 Danbooru 模式）';
-    }
-
-    function updatePoolHeader() {
-      const el = document.getElementById('headerPoolStatus');
-      const hasWorker = Boolean((document.getElementById('inpWorkerUrl')?.value || '').trim());
-      if (game.poolMode === 'zbp') {
-        if (location.protocol === 'file:' && game.zbpDeck.length === 0) {
-          el.textContent = 'file:// 本地模式 · 请在「⚙️ 设置」导入 .zbp 或改用 python -m http.server';
-        } else {
-          el.textContent = `内置 / 本地 .zbp 题池 (${game.zbpDeck.length} 题 · 按需懒加载)`;
-        }
-      } else {
-        const filtered = getFilteredRoster();
-        el.textContent = `Danbooru 实时 API (${filtered.length} 角色${hasWorker ? ' · Worker 已就绪' : ' · 未配 Worker'})`;
-      }
-      document.getElementById('zbpPoolLabel').textContent = `内置 / 本地 .zbp 题池 (${game.zbpDeck.length} 题)`;
-      document.getElementById('danbooruPoolLabel').textContent = `Danbooru 实时 API (${ROSTER.length} 角色)`;
-    }
-
-    function getFilteredRoster() {
-      if (game.seriesFilter === 'all') return ROSTER;
-      return ROSTER.filter((c) => c.cp === game.seriesFilter);
-    }
-
-    function rebuildDanbooruDeck() {
-      game.danbooruDeck = buildBalancedDeck(getFilteredRoster(), (c) => c.cp, (c) => `char:${c.tag}`);
-      game.danbooruPtr = 0;
-    }
-
-    function populateSeriesFilter() {
-      const sel = document.getElementById('selSeriesFilter');
-      const prev = sel.value;
-      const counts = new Map();
-      const labels = new Map();
-      for (const c of ROSTER) {
-        counts.set(c.cp, (counts.get(c.cp) || 0) + 1);
-        labels.set(c.cp, c.series || c.cp);
-      }
-      sel.innerHTML = `<option value="all">全作品 (${ROSTER.length})</option>`;
-      [...counts.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .forEach(([cp, cnt]) => {
-          const opt = document.createElement('option');
-          opt.value = cp;
-          opt.textContent = `${labels.get(cp)} (${cnt})`;
-          sel.appendChild(opt);
-        });
-      if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
-    }
-
-    function gauss() { let u = 0, v = 0; while (u === 0) u = Math.random(); while (v === 0) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
-
-    function drawSlotHistogram() {
-      const ctx = histCtx, w = histCanvas.width, h = histCanvas.height;
-      ctx.clearRect(0, 0, w, h);
-      const maxC = Math.max(1, ...game.slotCounts), padL = 6, padR = 6, padB = 20, padT = 8, bw = (w - padL - padR) / 16;
-      ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 1;
-      for (let i = 1; i <= 3; i++) { const y = padT + ((h - padT - padB) * i) / 4; ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke(); }
-      for (let s = 0; s < 16; s++) {
-        const barH = (game.slotCounts[s] / maxC) * (h - padT - padB), x = padL + s * bw;
-        ctx.fillStyle = slotColors[s];
-        ctx.fillRect(x + 2, h - padB - barH, Math.max(4, bw - 4), barH);
-        if (s % 2 === 0 || s === 15) {
-          ctx.fillStyle = '#94a3b8'; ctx.font = '10px monospace'; ctx.textAlign = 'center';
-          ctx.fillText(s === 0 ? '0ms' : `S${s}`, x + bw / 2, h - 5);
-        }
-      }
-      document.getElementById('histMeta').textContent = `${game.reqCount} reqs`;
-    }
-
-    function pushWaterfall(layerName, chunkIdx, symIdx, delayMs, slot, isRetry) {
-      const list = document.getElementById('waterfallList');
-      if (list.firstChild && list.firstChild.textContent.includes('等待')) list.textContent = '';
-      const row = document.createElement('div');
-      row.className = 'grid grid-cols-12 items-center px-3 py-1 hover:bg-white/5';
-      const pct = Math.min(100, Math.max(5, (delayMs / (15 * (game.pkg ? game.pkg.stepMs : 25) + 35)) * 100));
-
-      const colPath = document.createElement('div');
-      colPath.className = `col-span-5 truncate ${isRetry ? 'text-rose-400' : 'text-slate-300'}`;
-      colPath.textContent = `/zbp?l=${layerName}&c=${chunkIdx}${isRetry ? ' [ARQ]' : ''}`;
-
-      const colStatus = document.createElement('div');
-      colStatus.className = 'col-span-1 text-center text-emerald-400';
-      colStatus.textContent = '204';
-
-      const colDelay = document.createElement('div');
-      colDelay.className = 'col-span-2 text-right text-cyan-300';
-      colDelay.textContent = `${delayMs.toFixed(0)}ms`;
-
-      const colBarWrap = document.createElement('div');
-      colBarWrap.className = 'col-span-4 pl-2';
-      const barTrack = document.createElement('div');
-      barTrack.className = 'w-full h-1.5 bg-white/5 rounded overflow-hidden';
-      const barFill = document.createElement('div');
-      barFill.className = 'h-full rounded';
-      barFill.style.width = `${pct}%`;
-      barFill.style.background = slotColors[slot] || slotColors[0];
-      barTrack.appendChild(barFill);
-      colBarWrap.appendChild(barTrack);
-
-      row.append(colPath, colStatus, colDelay, colBarWrap);
-      list.prepend(row);
-      while (list.children.length > 32) list.removeChild(list.lastChild);
-    }
-
-    function updateLadderUI(activeIdx, completedLayers) {
-      ['ladderL1', 'ladderL2', 'ladderL3', 'ladderL4'].forEach((id, i) => {
-        const el = document.getElementById(id), meta = el.querySelector('[data-meta]');
-        const layer = game.pkg ? game.pkg.layers[i] : null, kb = layer ? `${(layer.rawLength / 1024).toFixed(1)} KB` : '';
-        if (completedLayers.has(i)) {
-          el.className = 'rounded-xl p-2.5 bg-emerald-500/10 border border-emerald-400/35 text-xs transition';
-          meta.textContent = `已解码 · ${kb}`; meta.className = 'text-[10px] text-emerald-300 mt-0.5 truncate';
-        } else if (i === activeIdx && game.running) {
-          el.className = 'rounded-xl p-2.5 bg-cyan-500/15 border border-cyan-400/50 text-xs transition shadow-md shadow-cyan-500/10';
-          meta.textContent = `接收中 · ${kb}`; meta.className = 'text-[10px] text-cyan-200 mt-0.5 truncate';
-        } else {
-          el.className = 'rounded-xl p-2.5 glass-soft text-xs transition';
-          meta.textContent = layer ? `排队中 · ${kb}` : '待机'; meta.className = 'text-[10px] text-slate-500 mt-0.5 truncate';
-        }
-      });
-    }
-
-    function renderQuizChoices() {
-      const grid = document.getElementById('choicesGrid'); grid.textContent = '';
-      if (!game.pkg) return;
-      game.hintUsed = false;
-      document.getElementById('simTagHint').textContent = '提示已隐藏（按 H 解锁）';
-      document.getElementById('simTagHint').className = 'mono text-[11px] text-slate-500';
-      document.getElementById('btnHint').disabled = false;
-
-      const opts = fisherYatesShuffle(game.pkg.meta.choices);
-      const labels = ['A', 'B', 'C', 'D'];
-      opts.forEach((opt, idx) => {
-        const btn = document.createElement('button');
-        btn.dataset.choice = opt;
-        btn.dataset.idx = String(idx);
-        btn.className = 'choice-card text-left px-3.5 py-3 rounded-xl text-xs sm:text-sm text-slate-100 flex items-center gap-3 cursor-pointer';
-
-        const badge = document.createElement('span');
-        badge.className = 'mono w-6 h-6 rounded-lg bg-white/10 text-cyan-300 flex items-center justify-center font-bold text-xs shrink-0';
-        badge.textContent = labels[idx] || String(idx + 1);
-
-        const label = document.createElement('span');
-        label.className = 'truncate font-medium';
-        label.textContent = opt;
-
-        btn.append(badge, label);
-        btn.addEventListener('click', () => handleAnswer(opt, btn));
-        grid.appendChild(btn);
-      });
-    }
-
-    function unlockHint() {
-      if (!game.pkg || game.answered || game.hintUsed) return;
-      game.hintUsed = true;
-      document.getElementById('btnHint').disabled = true;
-      const hintText = [game.pkg.meta.series, game.pkg.meta.tags].filter(Boolean).join(' · ') || '1girl';
-      const el = document.getElementById('simTagHint');
-      el.textContent = `提示: ${hintText}`;
-      el.className = 'mono text-[11px] text-amber-300';
-      showToast('已解锁特征提示（本题结算 -100 分）', 'amber');
-    }
-
-    function handleAnswer(selected, clickedBtn) {
-      if (game.answered || !game.pkg) return;
-      game.answered = true;
-      document.getElementById('btnHint').disabled = true;
-      document.getElementById('liveDecayBadge').textContent = '已结算';
-      const correct = selected === game.pkg.meta.answer;
-      const rawScore = currentPotentialScore();
-      const mult = streakMultiplier(game.streak);
-      const gained = correct ? Math.max(50, Math.round(rawScore * mult) - (game.hintUsed ? 100 : 0)) : 0;
-
-      document.querySelectorAll('.choice-card').forEach((b) => {
-        b.disabled = true;
-        const txt = b.dataset.choice;
-        if (txt === game.pkg.meta.answer) {
-          b.className = 'choice-card text-left px-3.5 py-3 rounded-xl bg-emerald-500/20 border-emerald-400/70 text-xs sm:text-sm text-emerald-200 flex items-center gap-3';
-        } else if (b === clickedBtn && !correct) {
-          b.className = 'choice-card text-left px-3.5 py-3 rounded-xl bg-rose-500/20 border-rose-400/70 text-xs sm:text-sm text-rose-200 flex items-center gap-3';
-        } else {
-          b.className = 'choice-card opacity-45 text-left px-3.5 py-3 rounded-xl text-xs sm:text-sm text-slate-400 flex items-center gap-3';
-        }
-      });
-
-      const banner = document.getElementById('resultBanner');
-      banner.classList.remove('hidden');
-      const layerName = (LAYER_SPECS[Math.min(game.currentLayerIdx, 3)] || LAYER_SPECS[0]).name;
-      if (correct) {
-        game.totalScore += gained;
-        game.streak++;
-        banner.className = 'absolute inset-x-4 bottom-4 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium backdrop-blur-md bg-emerald-950/85 border border-emerald-400/50 text-emerald-200 shadow-xl';
-        banner.textContent = `🎉 抢答成功！${layerName} 阶段命中「${game.pkg.meta.answer}」，+${gained} 分 (×${mult.toFixed(1)})`;
-        showToast(`答对了！+${gained} 分`, 'emerald');
-      } else {
-        game.streak = 0;
-        banner.className = 'absolute inset-x-4 bottom-4 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-medium backdrop-blur-md bg-rose-950/85 border border-rose-400/50 text-rose-200 shadow-xl';
-        banner.textContent = `❌ 答错了，正确答案：${game.pkg.meta.answer}`;
-        showToast('答错了，可解锁原图或按 Space 下一题', 'rose');
-      }
-      updateScoreHUD();
-      document.getElementById('btnRevealFull').classList.remove('hidden');
-    }
-
-    async function drawLayerBytesToCanvas(bytes, mime, labelPrefix, expectedToken = game.runToken) {
-      const bmp = await createImageBitmap(new Blob([bytes], { type: mime }));
-      if (expectedToken !== game.runToken) {
-        bmp.close();
-        return false;
-      }
-      const dims = getValidDims(game.pkg?.meta?.dims);
-      const targetW = dims ? dims[0] : (bmp.width >= bmp.height ? Math.max(512, bmp.width) : Math.round(Math.max(512, bmp.height) * (bmp.width / bmp.height)));
-      const targetH = dims ? dims[1] : (bmp.height > bmp.width ? Math.max(512, bmp.height) : Math.round(Math.max(512, bmp.width) * (bmp.height / bmp.width)));
-      if (playCanvas.width !== targetW || playCanvas.height !== targetH) { playCanvas.width = targetW; playCanvas.height = targetH; }
-      playCtx.imageSmoothingEnabled = true; playCtx.imageSmoothingQuality = 'high';
-      playCtx.clearRect(0, 0, playCanvas.width, playCanvas.height);
-      playCtx.drawImage(bmp, 0, 0, playCanvas.width, playCanvas.height);
-      document.getElementById('stageRes').textContent = `${labelPrefix} (${bmp.width}×${bmp.height})`;
-      bmp.close();
-      return true;
-    }
-
-    function decodeLayerInstant(layer) {
-      if (!layer || !Array.isArray(layer.chunkSlots) || layer.chunkSlots.length === 0 || !Number.isInteger(layer.rawLength) || layer.rawLength <= 0) {
-        throw new Error('无效的图层数据');
-      }
-      const out = new Uint8Array(layer.rawLength);
-      let pos = 0;
-      for (let ci = 0; ci < layer.chunkSlots.length; ci++) {
-        const slots = layer.chunkSlots[ci];
-        if (!slots || slots.length < 10 || slots.length % 2 !== 0) {
-          throw new Error(`LAYER ${layer.name} 第 ${ci + 1} 块格式无效`);
-        }
-        const byteLen = slots.length / 2;
-        const dataLen = byteLen - 4;
-        if (pos + dataLen > layer.rawLength) {
-          throw new Error(`LAYER ${layer.name} 第 ${ci + 1} 块超出声明长度`);
-        }
-        const chunkBytes = new Uint8Array(byteLen);
-        for (let i = 0; i < byteLen; i++) {
-          chunkBytes[i] = (layer.slotToSym[slots[i * 2]] << 4) | layer.slotToSym[slots[i * 2 + 1]];
-        }
-        const payload = chunkBytes.subarray(0, dataLen);
-        const expectedCrc = ((chunkBytes[dataLen] << 24) | (chunkBytes[dataLen + 1] << 16) | (chunkBytes[dataLen + 2] << 8) | chunkBytes[dataLen + 3]) >>> 0;
-        if (crc32(payload) !== expectedCrc) {
-          throw new Error(`LAYER ${layer.name} 第 ${ci + 1} 块 CRC32 校验失败`);
-        }
-        out.set(payload, pos);
-        pos += dataLen;
-      }
-      if (pos !== layer.rawLength) {
-        throw new Error(`LAYER ${layer.name} 载荷长度不匹配 (${pos} !== ${layer.rawLength})`);
-      }
-      return out;
-    }
-
-    function buildPixelOrder(w, h, mode) {
-      const n = w * h, order = new Uint32Array(n);
-      if (mode === 'scanline') { for (let i = 0; i < n; i++) order[i] = i; return order; }
-      if (mode === 'scatter') {
-        for (let i = 0; i < n; i++) order[i] = i;
-        for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = order[i]; order[i] = order[j]; order[j] = t; }
-        return order;
-      }
-      if (n <= 1) { if (n === 1) order[0] = 0; return order; }
-
-      const cx = (w - 1) / 2, cy = (h - 1) / 2;
-      const keys = new Float32Array(n);
-      const invert = mode === 'edge_in';
-      let minKey = Infinity, maxKey = -Infinity;
-      for (let y = 0; y < h; y++) {
-        const dy = y - cy, dy2 = dy * dy;
-        const rowOff = y * w;
-        for (let x = 0; x < w; x++) {
-          const i = rowOff + x, dx = x - cx;
-          const dist = dx * dx + dy2 + (Math.atan2(dy, dx) + Math.PI) * 0.15;
-          const k = invert ? -dist : dist;
-          keys[i] = k;
-          if (k < minKey) minKey = k;
-          if (k > maxKey) maxKey = k;
-        }
-      }
-      if (maxKey === minKey) {
-        for (let i = 0; i < n; i++) order[i] = i;
-        return order;
-      }
-
-      const BUCKETS = 65536;
-      const scale = 65535 / (maxKey - minKey);
-      const qKeys = new Uint16Array(n);
-      const counts = new Uint32Array(BUCKETS);
-      for (let i = 0; i < n; i++) {
-        const q = Math.max(0, Math.min(65535, ((keys[i] - minKey) * scale) | 0));
-        qKeys[i] = q;
-        counts[q]++;
-      }
-      const offsets = new Uint32Array(BUCKETS);
-      let acc = 0;
-      for (let b = 0; b < BUCKETS; b++) {
-        offsets[b] = acc;
-        acc += counts[b];
-      }
-      for (let i = 0; i < n; i++) {
-        order[offsets[qKeys[i]]++] = i;
-      }
-      return order;
-    }
-
-    async function prepareImageDataReveal(layer, baseCanvas) {
-      const bmp = await createImageBitmap(new Blob([decodeLayerInstant(layer)], { type: layer.mime }));
-      const dims = getValidDims(game.pkg?.meta?.dims);
-      const targetW = dims ? dims[0] : (bmp.width >= bmp.height ? Math.max(512, bmp.width) : Math.round(Math.max(512, bmp.height) * (bmp.width / bmp.height)));
-      const targetH = dims ? dims[1] : (bmp.height > bmp.width ? Math.max(512, bmp.height) : Math.round(Math.max(512, bmp.width) * (bmp.height / bmp.width)));
-
-      const srcCanvas = document.createElement('canvas');
-      srcCanvas.width = bmp.width; srcCanvas.height = bmp.height;
-      const sctx = srcCanvas.getContext('2d');
-      sctx.drawImage(bmp, 0, 0);
-      const srcImgData = sctx.getImageData(0, 0, bmp.width, bmp.height);
-      const src32 = new Uint32Array(srcImgData.data.buffer);
-
-      const workCanvas = document.createElement('canvas');
-      workCanvas.width = bmp.width; workCanvas.height = bmp.height;
-      const wctx = workCanvas.getContext('2d');
-      if (baseCanvas) {
-        wctx.imageSmoothingEnabled = true;
-        wctx.drawImage(baseCanvas, 0, 0, bmp.width, bmp.height);
-      } else {
-        wctx.fillStyle = '#070b14';
-        wctx.fillRect(0, 0, bmp.width, bmp.height);
-      }
-      const workImgData = wctx.getImageData(0, 0, bmp.width, bmp.height);
-      const work32 = new Uint32Array(workImgData.data.buffer);
-      const w = bmp.width, h = bmp.height;
-      bmp.close();
-
-      return { w, h, targetW, targetH, src32, workCanvas, wctx, workImgData, work32 };
-    }
-
-    function setChoicesGridMessage(msg) {
-      const grid = document.getElementById('choicesGrid');
-      grid.textContent = '';
-      const info = document.createElement('div');
-      info.className = 'col-span-full py-6 text-center text-xs text-slate-500';
-      info.textContent = msg;
-      grid.appendChild(info);
-    }
-
-    function updateCrcHUD() {
-      document.getElementById('kpiCrc').textContent = `CRC OK: ${game.crcOk} · ARQ: ${game.crcRetry} · Fallback: ${game.arqFallbacks}`;
-    }
-
-    async function runProgressive204Decode(pkg) {
-      const token = ++game.runToken;
-      game.pkg = pkg; game.running = true; game.answered = false; game.currentLayerIdx = 0; game.decodeProgress = 0;
-      game.reqCount = 0; game.headerBytes = 0; game.crcOk = 0; game.crcRetry = 0; game.arqFallbacks = 0; game.activeReveal = null;
-      game.slotCounts.fill(0);
-
-      document.getElementById('resultBanner').classList.add('hidden');
-      document.getElementById('btnRevealFull').classList.add('hidden');
-      document.getElementById('btnPlayStop').disabled = false;
-      document.getElementById('waterfallList').textContent = '';
-      document.getElementById('kpiHeaderBurn').textContent = 'Header: 0.0 KB';
-      updateCrcHUD();
-      document.getElementById('layerBar').style.width = '0%';
-      document.getElementById('stageRes').textContent = 'READY';
-      document.getElementById('liveDecayBadge').textContent = '当前可获 +1000';
-      drawSlotHistogram();
-      renderQuizChoices();
-
-      const completedLayers = new Set();
-      const totalSymsAll = pkg.layers.reduce((a, l) => a + l.totalSymbols, 0);
-      let doneSymsAll = 0;
-
-      for (let li = 0; li < pkg.layers.length; li++) {
-        if (token !== game.runToken) return;
-        const layer = pkg.layers[li];
-        game.currentLayerIdx = li;
-        document.getElementById('kpiLayer').textContent = `${layer.name} · 解码中`;
-        document.getElementById('kpiHuffSave').textContent = `哈夫曼 -${layer.savedPct.toFixed(1)}%`;
-        updateLadderUI(li, completedLayers);
-
-        const layerBuf = new Uint8Array(layer.rawLength);
-        const chunkOffsets = new Uint32Array(layer.chunkSlots.length);
-        let accOff = 0;
-        for (let ci = 0; ci < layer.chunkSlots.length; ci++) {
-          chunkOffsets[ci] = accOff;
-          accOff += Math.max(0, layer.chunkSlots[ci].length / 2 - 4);
-        }
-
-        const chunkQueue = layer.chunkSlots.map((_, ci) => ({ ci, retry: false, attempts: 0 }));
-        let rev = null, pxOrder = null, pxCursor = 0;
-        const totalChunks = layer.chunkSlots.length;
-        let chunksDoneInLayer = 0;
-
-        try {
-          rev = await prepareImageDataReveal(layer, li > 0 ? playCanvas : null);
-          if (token !== game.runToken) return;
-          game.activeReveal = rev;
-          document.getElementById('kpiLayer').textContent = `${layer.name} · ${rev.w}×${rev.h}`;
-          if (li === 0) {
-            playCanvas.width = rev.targetW; playCanvas.height = rev.targetH;
-            playCtx.fillStyle = '#070b14'; playCtx.fillRect(0, 0, playCanvas.width, playCanvas.height);
-          }
-          pxOrder = buildPixelOrder(rev.w, rev.h, game.revealMode);
-        } catch (err) {
-          if (token !== game.runToken) return;
-          console.warn(`[ZBP-204] ${layer.name} 渐进显影准备失败:`, err);
-          document.getElementById('kpiLayer').textContent = `${layer.name} · ${layer.size}px`;
-          showToast(`${layer.name} 渐进显影异常，将在本层完成时重绘: ${err.message}`, 'amber');
-        }
-
-        while (chunkQueue.length > 0) {
-          if (token !== game.runToken) return;
-          const tFrameStart = performance.now();
-          let frameSimMs = 0;
-          let lastChunkInfo = null;
-          let pixelsAdvanced = false;
-
-          while (chunkQueue.length > 0 && frameSimMs < 16) {
-            const job = chunkQueue.shift(), slots = layer.chunkSlots[job.ci], rxSlots = new Uint8Array(slots.length);
-            const effStep = pkg.stepMs * (1 + Math.min(job.attempts, 3) * 0.6), baseRtt = 14;
-            let simDelaySum = 0, lastDelay = baseRtt, lastSlot = 0;
-
-            for (let si = 0; si < slots.length; si++) {
-              const activeJitter = performance.now() < game.burstJitterUntil ? Math.max(12, game.jitter * 3) : game.jitter;
-              const simDelay = Math.max(4, baseRtt + slots[si] * effStep + gauss() * activeJitter);
-              const decodedSlot = Math.max(0, Math.min(15, Math.round((simDelay - baseRtt) / effStep)));
-              rxSlots[si] = decodedSlot; simDelaySum += simDelay; lastDelay = simDelay; lastSlot = decodedSlot;
-              game.reqCount++; game.headerBytes += 224; game.slotCounts[decodedSlot]++;
-              if (!job.retry) doneSymsAll++;
-            }
-
-            const chunkDelay = Math.min(130, (simDelaySum / Math.max(1, game.lanes)) / Math.max(1, game.mult));
-            frameSimMs += chunkDelay;
-            lastChunkInfo = { layerName: layer.name, ci: job.ci, symIdx: slots.length - 1, delay: lastDelay, slot: lastSlot, retry: job.retry };
-
-            const chunkByteLen = slots.length / 2, dataLen = chunkByteLen - 4, decodedBytes = new Uint8Array(chunkByteLen);
-            for (let i = 0; i < chunkByteLen; i++) decodedBytes[i] = (layer.slotToSym[rxSlots[i * 2]] << 4) | layer.slotToSym[rxSlots[i * 2 + 1]];
-            const payloadSlice = decodedBytes.subarray(0, dataLen);
-            const expectedCrc = ((decodedBytes[dataLen] << 24) | (decodedBytes[dataLen + 1] << 16) | (decodedBytes[dataLen + 2] << 8) | decodedBytes[dataLen + 3]) >>> 0;
-            const actualCrc = crc32(payloadSlice);
-
-            if (actualCrc !== expectedCrc && job.attempts < 4) {
-              game.crcRetry++;
-              chunkQueue.push({ ci: job.ci, retry: true, attempts: job.attempts + 1 });
-            } else {
-              let cleanSlice = payloadSlice;
-              if (actualCrc === expectedCrc) {
-                game.crcOk++;
-              } else {
-                const fb = new Uint8Array(dataLen);
-                for (let i = 0; i < dataLen; i++) fb[i] = (layer.slotToSym[slots[i * 2]] << 4) | layer.slotToSym[slots[i * 2 + 1]];
-                cleanSlice = fb;
-                game.arqFallbacks++;
-              }
-              const offset = chunkOffsets[job.ci];
-              layerBuf.set(cleanSlice.subarray(0, Math.min(dataLen, layer.rawLength - offset)), offset);
-              chunksDoneInLayer++;
-
-              if (rev && pxOrder) {
-                const targetIdx = Math.min(pxOrder.length, Math.ceil((chunksDoneInLayer / totalChunks) * pxOrder.length));
-                const src32 = rev.src32, work32 = rev.work32;
-                for (; pxCursor < targetIdx; pxCursor++) {
-                  const pIdx = pxOrder[pxCursor];
-                  work32[pIdx] = src32[pIdx];
-                }
-                pixelsAdvanced = true;
-              }
-            }
-          }
-
-          game.decodeProgress = doneSymsAll / Math.max(1, totalSymsAll);
-          if (lastChunkInfo) {
-            playSymbolTone(lastChunkInfo.slot);
-            pushWaterfall(lastChunkInfo.layerName, lastChunkInfo.ci, lastChunkInfo.symIdx, lastChunkInfo.delay, lastChunkInfo.slot, lastChunkInfo.retry);
-          }
-          document.getElementById('kpiHeaderBurn').textContent = `Header: ${(game.headerBytes / 1024).toFixed(1)} KB`;
-          updateCrcHUD();
-          document.getElementById('layerBar').style.width = `${Math.min(100, game.decodeProgress * 100)}%`;
-          document.getElementById('liveDecayBadge').textContent = game.answered ? '已结算' : `当前可获 +${currentPotentialScore()}`;
-          drawSlotHistogram();
-
-          if (rev && pxOrder && pixelsAdvanced) {
-            rev.wctx.putImageData(rev.workImgData, 0, 0);
-            playCtx.imageSmoothingEnabled = true;
-            playCtx.imageSmoothingQuality = 'medium';
-            playCtx.drawImage(rev.workCanvas, 0, 0, playCanvas.width, playCanvas.height);
-
-            if (game.revealMode === 'scanline' && pxCursor < pxOrder.length) {
-              const scanY = Math.floor(pxOrder[pxCursor] / rev.w) * (playCanvas.height / rev.h);
-              playCtx.fillStyle = 'rgba(34, 211, 238, 0.72)';
-              playCtx.fillRect(0, scanY, playCanvas.width, 2);
-            }
-            document.getElementById('stageRes').textContent = `${layer.name} 显影 ${Math.round((pxCursor / pxOrder.length) * 100)}%`;
-          }
-
-          const elapsedReal = performance.now() - tFrameStart;
-          const sleepMs = Math.max(0, Math.min(130, Math.round(frameSimMs - elapsedReal)));
-          if (sleepMs > 0 || chunkQueue.length > 0) {
-            await new Promise((r) => setTimeout(r, sleepMs));
-          }
-          if (token !== game.runToken) return;
-        }
-
-        game.activeReveal = null;
-        completedLayers.add(li);
-        try {
-          const drawn = await drawLayerBytesToCanvas(layerBuf, layer.mime, `${layer.name} 完成`, token);
-          if (!drawn || token !== game.runToken) return;
-        } catch (err) {
-          if (token !== game.runToken) return;
-          console.warn(`[ZBP-204] ${layer.name} 渲染失败:`, err);
-          showToast(`${layer.name} 图像渲染失败: ${err.message}`, 'rose');
-          game.running = false;
-          document.getElementById('btnPlayStop').disabled = true;
-          document.getElementById('kpiLayer').textContent = `${layer.name} 解码失败`;
-          return;
-        }
-        updateLadderUI(li + 1, completedLayers);
-        drawSlotHistogram();
-      }
-
-      if (token === game.runToken) {
-        game.running = false;
-        game.activeReveal = null;
-        document.getElementById('btnPlayStop').disabled = true;
-        document.getElementById('kpiLayer').textContent = '高清解码完成';
-        document.getElementById('layerBar').style.width = '100%';
-        updateLadderUI(-1, completedLayers);
-      }
-    }
-
-    // ============== Lazy-Loading .zbp & Background Prefetch ==============
-    async function ensureZbpLoaded(item) {
-      if (item.pkg) return item.pkg;
-      if (!item.loadingPromise && item.url) {
-        item.loadingPromise = fetch(item.url)
-          .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text(); })
-          .then((txt) => {
-            item.pkg = parseZBP(txt);
-            item.cp = resolveRosterCp(item.pkg.meta?.answer, item.pkg.meta?.cp || item.cp);
-            return item.pkg;
-          })
-          .catch((err) => {
-            item.loadingPromise = null;
-            throw err;
-          });
-      }
-      return item.loadingPromise;
-    }
-
-    function prefetchNextZbp() {
-      if (game.poolMode !== 'zbp' || game.zbpDeck.length === 0) return;
-      const nextIdx = game.zbpPtr < game.zbpDeck.length ? game.zbpPtr : 0;
-      const nextItem = game.zbpDeck[nextIdx];
-      if (nextItem && !nextItem.pkg && nextItem.url) ensureZbpLoaded(nextItem).catch(() => {});
-    }
-
-    function prepareRoundReset(layerStatusText) {
-      game.runToken++;
-      game.running = false;
-      game.pkg = null;
-      game.activeReveal = null;
-      game.answered = false;
-      game.hintUsed = false;
-      document.getElementById('btnHint').disabled = true;
-      document.getElementById('btnPlayStop').disabled = true;
-      document.getElementById('resultBanner').classList.add('hidden');
-      document.getElementById('btnRevealFull').classList.add('hidden');
-      document.getElementById('kpiLayer').textContent = layerStatusText;
-      setChoicesGridMessage('正在加载题目...');
-    }
-
-    async function drawNextRandomQuiz() {
-      if (game.loading) return;
-
-      if (game.poolMode === 'zbp') {
-        if (game.zbpDeck.length === 0) {
-          showToast('当前 .zbp 题池为空，请在「设置」中导入 .zbp 或切换 Danbooru 模式', 'amber');
-          return;
-        }
-        if (game.zbpPtr >= game.zbpDeck.length) {
-          game.zbpDeck = buildBalancedDeck(game.zbpDeck, (x) => x.cp, (x) => x.id);
-          game.zbpPtr = 0;
-          showToast('题池已完成一轮，已重新均衡洗牌', 'cyan');
-        }
-        const item = game.zbpDeck[game.zbpPtr++];
-        prepareRoundReset('加载中...');
-        game.loading = true;
-        document.getElementById('btnPlayStart').disabled = true;
-        try {
-          const pkg = await ensureZbpLoaded(item);
-          recordRecent(item.id);
-          document.getElementById('postCredit').textContent = `${item.fileName}`;
-          game.loading = false;
-          document.getElementById('btnPlayStart').disabled = false;
-          prefetchNextZbp();
-          runProgressive204Decode(pkg);
-        } catch (err) {
-          game.loading = false;
-          document.getElementById('btnPlayStart').disabled = false;
-          document.getElementById('kpiLayer').textContent = '加载失败';
-          setChoicesGridMessage(`加载 ${item.fileName} 失败，请点击「🎲 下一题」重试`);
-          playCanvas.width = 512; playCanvas.height = 512;
-          playCtx.fillStyle = '#070b14'; playCtx.fillRect(0, 0, 512, 512);
-          playCtx.fillStyle = '#fb7185'; playCtx.font = '14px sans-serif'; playCtx.textAlign = 'center';
-          playCtx.fillText(`加载失败: ${err.message.slice(0, 48)}`, 256, 256);
-          showToast(`加载 ${item.fileName} 失败: ${err.message}`, 'rose');
-        }
-        return;
-      }
-
-      prepareRoundReset('拉取中...');
-      game.loading = true;
-      document.getElementById('btnPlayStart').disabled = true;
-      playCanvas.width = 512; playCanvas.height = 512;
-      playCtx.fillStyle = '#070b14'; playCtx.fillRect(0, 0, 512, 512);
-      playCtx.fillStyle = '#38bdf8'; playCtx.font = '15px sans-serif'; playCtx.textAlign = 'center';
-      playCtx.fillText('正在从 Danbooru 拉取高分角色图...', 256, 256);
-
-      try {
-        if (game.danbooruPtr >= game.danbooruDeck.length) rebuildDanbooruDeck();
-        const target = game.danbooruDeck[game.danbooruPtr++];
-        const fetched = await fetchRandomDanbooruFemaleImage(target);
-        recordRecent(`char:${target.tag}`);
-        const { choices, topShared } = pickSimilarDistractors(target, fetched.liveTags);
-        const tagLine = [...fetched.liveTags].slice(0, 4).join(', ') || topShared.join(', ');
-        document.getElementById('postCredit').textContent = `#${fetched.postId} · ★${fetched.score}`;
-        const pkg = encodeFullZBP(
-          fetched.canvas,
-          { answer: target.name, choices, tags: tagLine, series: target.series || '', cp: target.cp, dims: [fetched.canvas.width, fetched.canvas.height] },
-          25
-        );
-        game.loading = false;
-        document.getElementById('btnPlayStart').disabled = false;
-        runProgressive204Decode(pkg);
-      } catch (err) {
-        game.loading = false;
-        document.getElementById('btnPlayStart').disabled = false;
-        document.getElementById('kpiLayer').textContent = '拉取失败';
-        setChoicesGridMessage('Danbooru 拉取失败，请检查网络/Worker 设置或切换至内置 .zbp 题池');
-        playCtx.fillStyle = '#070b14'; playCtx.fillRect(0, 0, 512, 512);
-        playCtx.fillStyle = '#fb7185'; playCtx.font = '14px sans-serif'; playCtx.textAlign = 'center';
-        playCtx.fillText(`连接受限: ${err.message.slice(0, 48)}`, 256, 242);
-        playCtx.fillStyle = '#94a3b8'; playCtx.font = '12px sans-serif';
-        playCtx.fillText('可在右上角「⚙️ 设置」中配置 CF Worker 或切回内置 .zbp 题池', 256, 270);
-        showToast(err.message, 'rose');
-      }
-    }
-
-    // ============== Encoder Workshop ==============
-    const encCanvas = document.getElementById('encPreview'), encCtx = encCanvas.getContext('2d');
-    let encHasImage = false, builtPkg = null, builtText = '';
-    let encMetaSeries = '', encMetaCp = '';
-
-    function drawEmptyEncoderCanvas() {
-      encCtx.fillStyle = '#070b14'; encCtx.fillRect(0, 0, 512, 512);
-      encCtx.fillStyle = '#64748b'; encCtx.font = '18px sans-serif'; encCtx.textAlign = 'center';
-      encCtx.fillText('上传图片或随机拉图', 256, 256);
-    }
-
-    document.getElementById('encFileInput').addEventListener('change', (e) => {
-      const f = e.target.files[0];
-      e.target.value = '';
-      if (!f) return;
-      encMetaSeries = '';
-      encMetaCp = '';
-      const reader = new FileReader();
-      reader.onerror = () => showToast('读取本地图片失败', 'rose');
-      reader.onload = (ev) => {
-        const img = new Image();
-        img.onerror = () => showToast('图片解码失败，请确认文件为有效图片格式', 'rose');
-        img.onload = () => {
-          const scale = Math.min(1, 768 / Math.max(img.width, img.height));
-          const tw = Math.max(16, Math.round(img.width * scale)), th = Math.max(16, Math.round(img.height * scale));
-          encCanvas.width = tw; encCanvas.height = th;
-          encCtx.clearRect(0, 0, tw, th); encCtx.imageSmoothingEnabled = true; encCtx.imageSmoothingQuality = 'high';
-          encCtx.drawImage(img, 0, 0, tw, th); encHasImage = true;
-          document.getElementById('encDimLabel').textContent = `原比例: ${tw}×${th}`;
-          showToast(`已载入 (${tw}×${th})`, 'cyan');
-        };
-        img.src = ev.target.result;
-      };
-      reader.readAsDataURL(f);
-    });
-
-    document.getElementById('btnEncRandomDanbooru').addEventListener('click', async () => {
-      const btn = document.getElementById('btnEncRandomDanbooru');
-      btn.disabled = true; btn.textContent = '拉取中...';
-      try {
-        const target = ROSTER[Math.floor(Math.random() * ROSTER.length)];
-        const fetched = await fetchRandomDanbooruFemaleImage(target);
-        const { choices, topShared } = pickSimilarDistractors(target, fetched.liveTags);
-        const distractors = choices.filter((x) => x !== target.name);
-        encCanvas.width = fetched.canvas.width; encCanvas.height = fetched.canvas.height;
-        encCtx.clearRect(0, 0, encCanvas.width, encCanvas.height); encCtx.drawImage(fetched.canvas, 0, 0);
-        encHasImage = true;
-        encMetaSeries = target.series || '';
-        encMetaCp = target.cp || '';
-        document.getElementById('encDimLabel').textContent = `原比例: ${encCanvas.width}×${encCanvas.height}`;
-        document.getElementById('inpAns').value = target.name;
-        document.getElementById('inpD1').value = distractors[0] || '';
-        document.getElementById('inpD2').value = distractors[1] || '';
-        document.getElementById('inpD3').value = distractors[2] || '';
-        document.getElementById('inpTags').value = [...fetched.liveTags].slice(0, 4).join(', ') || topShared.join(', ');
-        showToast(`已拉取 ${target.name}`, 'emerald');
-      } catch (err) { showToast(`拉取失败: ${err.message}`, 'rose'); }
-      finally { btn.disabled = false; btn.textContent = '🎲 随机拉图'; }
-    });
-
-    document.getElementById('btnBuildZbp').addEventListener('click', () => {
-      if (!encHasImage) { showToast('请先上传图片或随机拉图', 'amber'); return; }
-      const ans = document.getElementById('inpAns').value.trim();
-      const d1 = document.getElementById('inpD1').value.trim();
-      const d2 = document.getElementById('inpD2').value.trim();
-      const d3 = document.getElementById('inpD3').value.trim();
-      if (!ans || !d1 || !d2 || !d3) {
-        showToast('请完整填写正确答案与 3 个干扰项', 'amber');
-        return;
-      }
-      if (new Set([ans, d1, d2, d3]).size < 4) {
-        showToast('正确答案与 3 个干扰项不能重复', 'amber');
-        return;
-      }
-      const tags = document.getElementById('inpTags').value.trim() || '1girl';
-      const compact = document.getElementById('chkCompactV3').checked;
-      const meta = {
-        answer: ans,
-        choices: fisherYatesShuffle([ans, d1, d2, d3]),
-        tags,
-        dims: [encCanvas.width, encCanvas.height]
-      };
-      if (encMetaSeries) meta.series = encMetaSeries;
-      if (encMetaCp) meta.cp = encMetaCp;
-
-      builtPkg = encodeFullZBP(encCanvas, meta, 25);
-      builtText = serializeZBP(builtPkg, compact);
-      const totalBytes = builtPkg.layers.reduce((a, l) => a + l.rawLength, 0);
-      const totalSyms = builtPkg.layers.reduce((a, l) => a + l.totalSymbols, 0);
-      const avgSave = builtPkg.layers.reduce((a, l) => a + l.savedPct, 0) / builtPkg.layers.length;
-      document.getElementById('stBytes').textContent = `${(totalBytes / 1024).toFixed(1)} KB`;
-      document.getElementById('stSyms').textContent = totalSyms.toLocaleString();
-      document.getElementById('stSave').textContent = `-${avgSave.toFixed(1)}%`;
-      document.getElementById('stFileSize').textContent = `${(builtText.length / 1024).toFixed(1)} KB`;
-      document.getElementById('zbpPreviewBox').value = builtText.length > 2600 ? builtText.slice(0, 2600) + `\n\n... [完整延迟谱共 ${(builtText.length / 1024).toFixed(1)} KB]` : builtText;
-      document.getElementById('btnDownloadZbp').disabled = false;
-      document.getElementById('btnTestMyZbp').disabled = false;
-      document.getElementById('btnCopySnippet').disabled = false;
-      showToast(`已生成 ${compact ? '紧凑 v3' : '经典 v2'} 延迟谱`, 'emerald');
-    });
-
-    document.getElementById('btnDownloadZbp').addEventListener('click', () => {
-      if (!builtText) return;
-      const prefix = document.getElementById('chkCompactV3').checked ? 'zbp-v3' : 'zbp-v2';
-      const url = URL.createObjectURL(new Blob([builtText], { type: 'text/plain;charset=utf-8' }));
-      const a = document.createElement('a'); a.href = url; a.download = `${prefix}-${Date.now().toString(36)}.zbp`; a.click(); URL.revokeObjectURL(url);
-      showToast('已导出 .zbp 延迟谱', 'emerald');
-    });
-
-    document.getElementById('btnCopySnippet').addEventListener('click', async () => {
-      const box = document.getElementById('zbpPreviewBox');
-      const snippet = box.value.slice(0, 600);
-      if (!snippet) return;
-      try {
-        if (navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(snippet);
-          showToast('已复制延迟谱片段', 'cyan');
-          return;
-        }
-      } catch (_) {}
-      try {
-        box.focus();
-        box.setSelectionRange(0, snippet.length);
-        const ok = document.execCommand('copy');
-        showToast(ok ? '已复制延迟谱片段' : '复制失败，请手动选中复制', ok ? 'cyan' : 'amber');
-      } catch (_) {
-        showToast('复制失败，请手动选中复制', 'amber');
-      }
-    });
-
-    document.getElementById('btnTestMyZbp').addEventListener('click', () => {
-      if (!builtPkg || game.loading) return;
-      switchTab('play');
-      document.getElementById('postCredit').textContent = '自定义制谱试玩';
-      runProgressive204Decode(builtPkg);
-    });
-
-    // ============== UI & Keyboard Bindings ==============
-    function switchTab(which) {
-      const isPlay = which === 'play';
-      document.getElementById('viewPlay').classList.toggle('hidden', !isPlay);
-      document.getElementById('viewEncode').classList.toggle('hidden', isPlay);
-      document.getElementById('tabPlay').className = isPlay ? 'px-3 py-1 rounded-lg text-xs font-semibold bg-cyan-400 text-slate-950 transition cursor-pointer' : 'px-3 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white transition cursor-pointer';
-      document.getElementById('tabEncode').className = !isPlay ? 'px-3 py-1 rounded-lg text-xs font-semibold bg-cyan-400 text-slate-950 transition cursor-pointer' : 'px-3 py-1 rounded-lg text-xs font-medium text-slate-300 hover:text-white transition cursor-pointer';
-    }
-
-    document.getElementById('tabPlay').addEventListener('click', () => switchTab('play'));
-    document.getElementById('tabEncode').addEventListener('click', () => switchTab('encode'));
-    document.getElementById('btnOpenSettings').addEventListener('click', () => document.getElementById('settingsModal').classList.remove('hidden'));
-    document.getElementById('btnCloseSettings').addEventListener('click', () => document.getElementById('settingsModal').classList.add('hidden'));
-    document.getElementById('settingsModal').addEventListener('click', (e) => { if (e.target.id === 'settingsModal') e.currentTarget.classList.add('hidden'); });
-
-    document.getElementById('btnPlayStart').addEventListener('click', drawNextRandomQuiz);
-    document.getElementById('btnPlayStop').addEventListener('click', () => {
-      game.runToken++;
-      game.running = false;
-      document.getElementById('btnPlayStop').disabled = true;
-      document.getElementById('kpiLayer').textContent = '已停止';
-      if (game.activeReveal?.workCanvas) {
-        playCtx.imageSmoothingEnabled = true;
-        playCtx.imageSmoothingQuality = 'medium';
-        playCtx.drawImage(game.activeReveal.workCanvas, 0, 0, playCanvas.width, playCanvas.height);
-      }
-      game.activeReveal = null;
-    });
-    document.getElementById('btnHint').addEventListener('click', unlockHint);
-    document.getElementById('btnRevealFull').addEventListener('click', async () => {
-      if (!game.pkg) return;
-      const token = ++game.runToken;
-      game.running = false;
-      game.activeReveal = null;
-      document.getElementById('btnPlayStop').disabled = true;
-      const l4 = game.pkg.layers[game.pkg.layers.length - 1];
-      try {
-        const bytes = decodeLayerInstant(l4);
-        const drawn = await drawLayerBytesToCanvas(bytes, l4.mime, '原比例高清', token);
-        if (!drawn || token !== game.runToken) return;
-        document.getElementById('kpiLayer').textContent = '原比例高清';
-        updateLadderUI(-1, new Set([0, 1, 2, 3]));
-        document.getElementById('layerBar').style.width = '100%';
-      } catch (err) {
-        if (token === game.runToken) {
-          document.getElementById('kpiLayer').textContent = '原图解码失败';
-          showToast(`原图解码失败: ${err.message}`, 'rose');
-        }
-      }
-    });
-
-    document.querySelectorAll('input[name="poolMode"]').forEach((r) => r.addEventListener('change', (e) => {
-      game.poolMode = e.target.value;
-      syncSeriesFilterState();
-      updatePoolHeader();
-    }));
-    document.getElementById('selSeriesFilter').addEventListener('change', (e) => {
-      game.seriesFilter = e.target.value;
-      rebuildDanbooruDeck();
-      updatePoolHeader();
-    });
-    document.getElementById('btnClearHistory').addEventListener('click', () => {
-      try { localStorage.removeItem(HISTORY_KEY); } catch (_) {}
-      rebuildDanbooruDeck();
-      if (game.zbpDeck.length) { game.zbpDeck = buildBalancedDeck(game.zbpDeck, (x) => x.cp, (x) => x.id); game.zbpPtr = 0; }
-      showToast('已清空历史记录并重新均衡洗牌', 'cyan');
-    });
-
-    document.getElementById('zbpFileInput').addEventListener('change', async (e) => {
-      const files = Array.from(e.target.files || []); if (!files.length) return;
-      const loaded = [];
-      for (const f of files) {
-        try {
-          const pkg = parseZBP(await f.text());
-          loaded.push({
-            id: `local:${f.name}`,
-            fileName: f.name,
-            cp: resolveRosterCp(pkg.meta?.answer, pkg.meta?.cp || 'local'),
-            pkg
-          });
-        } catch (err) { showToast(`${f.name} 解析失败: ${err.message}`, 'rose'); }
-      }
-      if (loaded.length) {
-        const deckMap = new Map(game.zbpDeck.map((item) => [item.id, item]));
-        for (const item of loaded) deckMap.set(item.id, item);
-        game.zbpDeck = buildBalancedDeck([...deckMap.values()], (x) => x.cp, (x) => x.id);
-        game.zbpPtr = 0; game.poolMode = 'zbp';
-        document.querySelector('input[name="poolMode"][value="zbp"]').checked = true;
-        syncSeriesFilterState();
-        updatePoolHeader();
-        document.getElementById('settingsModal').classList.add('hidden');
-        showToast(`已导入 ${loaded.length} 份延迟谱`, 'emerald');
-        drawNextRandomQuiz();
-      }
-      e.target.value = '';
-    });
-
-    document.getElementById('btnAudio').addEventListener('click', (e) => {
-      audioEnabled = !audioEnabled;
-      e.target.textContent = audioEnabled ? '🔊' : '🔇';
-      if (audioEnabled) playSymbolTone(4);
-    });
-    document.getElementById('btnKickRouter').addEventListener('click', () => {
-      game.burstJitterUntil = performance.now() + 1800;
-      showToast('⚡ 已注入 1.8s 突发抖动，观察 ARQ 重传', 'rose');
-    });
-    document.getElementById('rngLanes').addEventListener('input', (e) => { game.lanes = parseInt(e.target.value, 10); document.getElementById('valLanes').textContent = String(game.lanes); });
-    document.getElementById('rngMult').addEventListener('input', (e) => { game.mult = parseInt(e.target.value, 10); document.getElementById('valMult').textContent = `${game.mult}x`; });
-    document.getElementById('rngJitter').addEventListener('input', (e) => { game.jitter = parseInt(e.target.value, 10); document.getElementById('valJitter').textContent = `${game.jitter}ms`; });
-    document.getElementById('selRevealMode').addEventListener('change', (e) => { game.revealMode = e.target.value; });
-
-    try {
-      const savedWorker = localStorage.getItem('zbp_worker_url');
-      if (savedWorker) document.getElementById('inpWorkerUrl').value = savedWorker;
-    } catch (_) {}
-    document.getElementById('inpWorkerUrl').addEventListener('change', (e) => {
-      try { localStorage.setItem('zbp_worker_url', e.target.value.trim()); } catch (_) {}
-      updatePoolHeader();
-      showToast('已保存 Cloudflare Worker 代理地址', 'emerald');
-    });
-
-    document.addEventListener('keydown', (e) => {
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-      if (!document.getElementById('settingsModal').classList.contains('hidden')) {
-        if (e.key === 'Escape') document.getElementById('settingsModal').classList.add('hidden');
-        return;
-      }
-      if (document.getElementById('viewPlay').classList.contains('hidden')) return;
-      const key = e.key.toLowerCase();
-      if (e.code === 'Space') { e.preventDefault(); drawNextRandomQuiz(); return; }
-      if (key === 'h') { unlockHint(); return; }
-      const map = { '1': 0, 'a': 0, '2': 1, 'b': 1, '3': 2, 'c': 2, '4': 3, 'd': 3 };
-      if (key in map && !game.answered && game.pkg) {
-        const btn = document.querySelectorAll('.choice-card')[map[key]];
-        if (btn && !btn.disabled) btn.click();
-      }
-    });
-
-    // ============== Boot: Load roster.json & Lazy-Index zbp_pack/manifest.json ==============
-    (async function boot() {
-      drawEmptyEncoderCanvas();
-      drawSlotHistogram();
-      playCtx.fillStyle = '#070b14'; playCtx.fillRect(0, 0, 512, 512);
-      playCtx.fillStyle = '#94a3b8'; playCtx.font = '15px sans-serif'; playCtx.textAlign = 'center';
-      playCtx.fillText('点击「🎲 下一题」或按 Space 开始 204 零载荷解码', 256, 250);
-      playCtx.fillStyle = '#64748b'; playCtx.font = '12px monospace';
-      playCtx.fillText('1-4 / A-D 抢答 · H 解锁提示 · ⚙️ 设置题源', 256, 276);
-
-      if (location.protocol === 'file:') {
-        game.poolMode = 'zbp';
-        const zbpRadio = document.querySelector('input[name="poolMode"][value="zbp"]');
-        if (zbpRadio) zbpRadio.checked = true;
-        playCtx.fillStyle = '#070b14'; playCtx.fillRect(0, 0, 512, 512);
-        playCtx.fillStyle = '#fbbf24'; playCtx.font = '14px sans-serif'; playCtx.textAlign = 'center';
-        playCtx.fillText('当前为 file:// 离线打开模式，已自动切换至 .zbp 题池', 256, 228);
-        playCtx.fillStyle = '#94a3b8'; playCtx.font = '12px sans-serif';
-        playCtx.fillText('请点击右上角「⚙️ 设置 → 批量导入本地 .zbp 文件」开始游玩', 256, 258);
-        playCtx.fillStyle = '#64748b'; playCtx.font = '11px monospace';
-        playCtx.fillText('或通过本地 HTTP 服务启动: python -m http.server', 256, 286);
-        showToast('检测到 file:// 打开，请在「设置」导入 .zbp 或改用 python -m http.server', 'amber');
-      } else {
-        try {
-          const rr = await fetch('./roster.json', { cache: 'no-store' });
-          if (rr.ok) {
-            const data = await rr.json();
-            if (Array.isArray(data) && data.length > 0) ROSTER = data;
-          }
-        } catch (_) {}
-
-        try {
-          const mr = await fetch('./zbp_pack/manifest.json', { cache: 'no-store' });
-          if (mr.ok) {
-            const mf = await mr.json();
-            if (Array.isArray(mf.items) && mf.items.length > 0) {
-              const items = mf.items.map((it) => ({
-                id: `zbp:${it.file}`,
-                fileName: it.file,
-                cp: resolveRosterCp(it.answer, it.cp),
-                url: `./zbp_pack/${it.file}`,
-                pkg: null
-              }));
-              game.zbpDeck = buildBalancedDeck(items, (x) => x.cp, (x) => x.id);
-              game.zbpPtr = 0;
-              // If user hasn't configured a CF Worker, default to built-in lazy-loaded pack for instant play
-              const hasWorker = Boolean((document.getElementById('inpWorkerUrl')?.value || '').trim());
-              if (!hasWorker) {
-                game.poolMode = 'zbp';
-                document.querySelector('input[name="poolMode"][value="zbp"]').checked = true;
-              }
-              prefetchNextZbp();
-            }
-          }
-        } catch (_) {}
-      }
-
-      populateSeriesFilter();
-      rebuildDanbooruDeck();
-      syncSeriesFilterState();
-      updateScoreHUD();
-      updatePoolHeader();
-    })();
-  </script>
+  </main>
+
+  <script src="./assets/js/utils.js"></script>
+  <script src="./assets/js/codec.js"></script>
+  <script src="./assets/js/danbooru.js"></script>
+  <script src="./assets/js/engine.js"></script>
+  <script src="./assets/js/workshop.js"></script>
+  <script src="./assets/js/app.js"></script>
 </body>
 </html>

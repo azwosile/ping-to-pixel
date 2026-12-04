@@ -1,0 +1,853 @@
+// ============== Ping2Pixel · High-Performance Reveal Engine & Game State ==============
+
+const playCanvas = document.getElementById('playCanvas');
+const playCtx = playCanvas.getContext('2d');
+const histCanvas = document.getElementById('histCanvas');
+const histCtx = histCanvas.getContext('2d');
+
+// Crisp high-contrast studio palette for bright gallery oscilloscope & waterfall
+const slotColors = [
+  '#1d4ed8', '#0284c7', '#0891b2', '#0d9488',
+  '#059669', '#4f46e5', '#7c3aed', '#9333ea',
+  '#d97706', '#ea580c', '#e11d48', '#be123c',
+  '#c026d3', '#6366f1', '#64748b', '#475569'
+];
+
+const game = {
+  poolMode: 'danbooru',
+  seriesFilter: 'all',
+  danbooruDeck: [],
+  danbooruPtr: 0,
+  zbpDeck: [], // items: { id, fileName, cp, url?, pkg?, loadingPromise? }
+  zbpPtr: 0,
+  pkg: null,
+  running: false,
+  loading: false,
+  answered: false,
+  hintUsed: false,
+  currentLayerIdx: 0,
+  decodeProgress: 0,
+  totalScore: 0,
+  streak: 0,
+  reqCount: 0,
+  headerBytes: 0,
+  crcOk: 0,
+  crcRetry: 0,
+  arqFallbacks: 0,
+  activeReveal: null,
+  slotCounts: new Uint32Array(16),
+  lanes: 32,
+  mult: 12,
+  jitter: 2,
+  revealMode: 'scanline',
+  burstJitterUntil: 0,
+  runToken: 0
+};
+
+function streakMultiplier(s) {
+  if (s >= 6) return 2.0;
+  if (s >= 3) return 1.5;
+  if (s >= 1) return 1.2;
+  return 1.0;
+}
+
+function currentPotentialScore() {
+  const base = Math.round(1000 - 850 * Math.pow(Math.min(1, Math.max(0, game.decodeProgress)), 0.72));
+  return Math.max(150, base);
+}
+
+function updateScoreHUD() {
+  document.getElementById('kpiTotalScore').textContent = String(game.totalScore);
+  document.getElementById('kpiStreak').textContent = `🔥 ${game.streak}`;
+  document.getElementById('kpiMultBadge').textContent = `×${streakMultiplier(game.streak).toFixed(1)}`;
+}
+
+function syncSeriesFilterState() {
+  const sel = document.getElementById('selSeriesFilter');
+  if (!sel) return;
+  const isZbp = game.poolMode === 'zbp';
+  sel.disabled = isZbp;
+  sel.title = isZbp
+    ? '当前为 .zbp 题池模式，作品筛选仅在 Danbooru 实时 API 模式下可用'
+    : '筛选作品专场（仅 Danbooru 模式）';
+}
+
+function syncQuickPoolToggle() {
+  const isZbp = game.poolMode === 'zbp';
+  const hasProxy = Boolean(getConfiguredProxyUrl());
+
+  const zbpRadio = document.querySelector('input[name="poolMode"][value="zbp"]');
+  const danRadio = document.querySelector('input[name="poolMode"][value="danbooru"]');
+  if (zbpRadio) zbpRadio.checked = isZbp;
+  if (danRadio) danRadio.checked = !isZbp;
+
+  const btnZbp = document.getElementById('btnQuickZbp');
+  const btnDan = document.getElementById('btnQuickDanbooru');
+  const dot = document.getElementById('quickProxyDot');
+
+  if (btnZbp) {
+    btnZbp.classList.toggle('is-active', isZbp);
+    btnZbp.setAttribute('aria-pressed', String(isZbp));
+  }
+  if (btnDan) {
+    btnDan.classList.toggle('is-active-accent', !isZbp);
+    btnDan.setAttribute('aria-pressed', String(!isZbp));
+    btnDan.title = hasProxy
+      ? '一键切换至 Danbooru 实时抽图（代理已配置）'
+      : '切换至 Danbooru 实时抽图（尚未配置代理，点击将打开配置指引）';
+  }
+  if (dot) {
+    dot.classList.toggle('is-ready', hasProxy);
+  }
+}
+
+function updatePoolHeader() {
+  const el = document.getElementById('headerPoolStatus');
+  const hasProxy = Boolean(getConfiguredProxyUrl());
+  if (game.poolMode === 'zbp') {
+    if (location.protocol === 'file:' && game.zbpDeck.length === 0) {
+      el.textContent = 'file:// 本地模式 · 请在「设置」导入 .zbp 或改用 python -m http.server';
+    } else {
+      el.textContent = `内置 / 本地 .zbp 题池 (${game.zbpDeck.length} 题 · 按需懒加载)`;
+    }
+  } else {
+    const filtered = getFilteredRoster();
+    el.textContent = `Danbooru 实时 API (${filtered.length} 角色${hasProxy ? ' · 代理已就绪' : ' · 未配代理'})`;
+  }
+  const zbpLabel = document.getElementById('zbpPoolLabel');
+  const danLabel = document.getElementById('danbooruPoolLabel');
+  if (zbpLabel) zbpLabel.textContent = `内置 / 本地 .zbp 题池 (${game.zbpDeck.length} 题)`;
+  if (danLabel) danLabel.textContent = `Danbooru 实时 API (${ROSTER.length} 角色)`;
+  syncQuickPoolToggle();
+}
+
+function setPoolMode(mode, { openProxyGuideIfEmpty = false, toast = false } = {}) {
+  const next = mode === 'danbooru' ? 'danbooru' : 'zbp';
+  const changed = game.poolMode !== next;
+  game.poolMode = next;
+  syncSeriesFilterState();
+  updatePoolHeader();
+
+  if (next === 'danbooru') {
+    const hasProxy = Boolean(getConfiguredProxyUrl());
+    if (!hasProxy && openProxyGuideIfEmpty) {
+      const guide = document.getElementById('proxyGuideCallout');
+      if (guide) guide.classList.remove('hidden');
+      const modal = document.getElementById('settingsModal');
+      if (modal) modal.classList.remove('hidden');
+      const inp = document.getElementById('inpWorkerUrl');
+      if (inp) {
+        setTimeout(() => inp.focus(), 40);
+      }
+      showToast('已切换至 Danbooru 模式，请填写 HTTPS 代理地址（如香港 ECS）', 'amber');
+      return;
+    }
+    if (toast && changed) {
+      showToast('已切换至 Danbooru 实时 API，按 Space 或点击「下一题」抽图', 'cyan');
+    }
+  } else if (toast && changed) {
+    showToast(`已切换至内置 .zbp 题池 (${game.zbpDeck.length} 题)`, 'cyan');
+  }
+}
+
+function getFilteredRoster() {
+  if (game.seriesFilter === 'all') return ROSTER;
+  return ROSTER.filter((c) => c.cp === game.seriesFilter);
+}
+
+function rebuildDanbooruDeck() {
+  game.danbooruDeck = buildBalancedDeck(getFilteredRoster(), (c) => c.cp, (c) => `char:${c.tag}`);
+  game.danbooruPtr = 0;
+}
+
+function populateSeriesFilter() {
+  const sel = document.getElementById('selSeriesFilter');
+  const prev = sel.value;
+  const counts = new Map();
+  const labels = new Map();
+  for (const c of ROSTER) {
+    counts.set(c.cp, (counts.get(c.cp) || 0) + 1);
+    labels.set(c.cp, c.series || c.cp);
+  }
+  sel.textContent = '';
+  const allOpt = document.createElement('option');
+  allOpt.value = 'all';
+  allOpt.textContent = `全作品 (${ROSTER.length})`;
+  sel.appendChild(allOpt);
+
+  [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .forEach(([cp, cnt]) => {
+      const opt = document.createElement('option');
+      opt.value = cp;
+      opt.textContent = `${labels.get(cp)} (${cnt})`;
+      sel.appendChild(opt);
+    });
+  if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+}
+
+function gauss() {
+  let u = 0;
+  let v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+function drawSlotHistogram() {
+  const ctx = histCtx;
+  const w = histCanvas.width;
+  const h = histCanvas.height;
+  ctx.clearRect(0, 0, w, h);
+  const maxC = Math.max(1, ...game.slotCounts);
+  const padL = 6;
+  const padR = 6;
+  const padB = 20;
+  const padT = 8;
+  const bw = (w - padL - padR) / 16;
+
+  ctx.strokeStyle = 'rgba(17, 22, 34, 0.08)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 3; i++) {
+    const y = padT + ((h - padT - padB) * i) / 4;
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(w - padR, y);
+    ctx.stroke();
+  }
+  for (let s = 0; s < 16; s++) {
+    const barH = (game.slotCounts[s] / maxC) * (h - padT - padB);
+    const x = padL + s * bw;
+    ctx.fillStyle = slotColors[s];
+    ctx.fillRect(x + 2, h - padB - barH, Math.max(4, bw - 4), barH);
+    if (s % 2 === 0 || s === 15) {
+      ctx.fillStyle = '#5b677c';
+      ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(s === 0 ? '0ms' : `S${s}`, x + bw / 2, h - 4);
+    }
+  }
+  document.getElementById('histMeta').textContent = `${game.reqCount} reqs`;
+}
+
+function pushWaterfall(layerName, chunkIdx, symIdx, delayMs, slot, isRetry) {
+  const list = document.getElementById('waterfallList');
+  if (list.firstChild && list.firstChild.textContent.includes('等待')) list.textContent = '';
+  const row = document.createElement('div');
+  row.className = 'wf-row';
+  const pct = Math.min(100, Math.max(5, (delayMs / (15 * (game.pkg ? game.pkg.stepMs : 25) + 35)) * 100));
+
+  const colPath = document.createElement('div');
+  colPath.className = `wf-path truncate${isRetry ? ' is-retry' : ''}`;
+  colPath.textContent = `/zbp?l=${layerName}&c=${chunkIdx}${isRetry ? ' [ARQ]' : ''}`;
+
+  const colStatus = document.createElement('div');
+  colStatus.className = 'wf-status';
+  colStatus.textContent = '204';
+
+  const colDelay = document.createElement('div');
+  colDelay.className = 'wf-delay';
+  colDelay.textContent = `${delayMs.toFixed(0)}ms`;
+
+  const colBarWrap = document.createElement('div');
+  const barTrack = document.createElement('div');
+  barTrack.className = 'wf-bar-track';
+  const barFill = document.createElement('div');
+  barFill.className = 'wf-bar-fill';
+  barFill.style.width = `${pct}%`;
+  barFill.style.background = slotColors[slot] || slotColors[0];
+  barTrack.appendChild(barFill);
+  colBarWrap.appendChild(barTrack);
+
+  row.append(colPath, colStatus, colDelay, colBarWrap);
+  list.prepend(row);
+  while (list.children.length > 32) list.removeChild(list.lastChild);
+}
+
+function updateLadderUI(activeIdx, completedLayers) {
+  ['ladderL1', 'ladderL2', 'ladderL3', 'ladderL4'].forEach((id, i) => {
+    const el = document.getElementById(id);
+    const meta = el.querySelector('[data-meta]');
+    const layer = game.pkg ? game.pkg.layers[i] : null;
+    const kb = layer ? `${(layer.rawLength / 1024).toFixed(1)} KB` : '';
+    el.classList.remove('is-done', 'is-active');
+    if (completedLayers.has(i)) {
+      el.classList.add('is-done');
+      meta.textContent = `已解码 · ${kb}`;
+    } else if (i === activeIdx && game.running) {
+      el.classList.add('is-active');
+      meta.textContent = `接收中 · ${kb}`;
+    } else {
+      meta.textContent = layer ? `排队中 · ${kb}` : '待机';
+    }
+  });
+}
+
+function setChoicesGridMessage(msg) {
+  const grid = document.getElementById('choicesGrid');
+  grid.textContent = '';
+  const info = document.createElement('div');
+  info.className = 'choices-empty';
+  info.textContent = msg;
+  grid.appendChild(info);
+}
+
+function renderQuizChoices() {
+  const grid = document.getElementById('choicesGrid');
+  grid.textContent = '';
+  if (!game.pkg) return;
+  game.hintUsed = false;
+  const hintEl = document.getElementById('simTagHint');
+  hintEl.textContent = '提示已隐藏（按 H 解锁）';
+  hintEl.classList.remove('is-unlocked');
+  document.getElementById('btnHint').disabled = false;
+
+  const opts = fisherYatesShuffle(game.pkg.meta.choices);
+  const labels = ['A', 'B', 'C', 'D'];
+  opts.forEach((opt, idx) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.choice = opt;
+    btn.dataset.idx = String(idx);
+    btn.className = 'choice-card';
+
+    const badge = document.createElement('span');
+    badge.className = 'choice-key mono';
+    badge.textContent = labels[idx] || String(idx + 1);
+
+    const label = document.createElement('span');
+    label.className = 'truncate';
+    label.textContent = opt;
+
+    btn.append(badge, label);
+    btn.addEventListener('click', () => handleAnswer(opt, btn));
+    grid.appendChild(btn);
+  });
+}
+
+function unlockHint() {
+  if (!game.pkg || game.answered || game.hintUsed) return;
+  game.hintUsed = true;
+  document.getElementById('btnHint').disabled = true;
+  const hintText = [game.pkg.meta.series, game.pkg.meta.tags].filter(Boolean).join(' · ') || '1girl';
+  const el = document.getElementById('simTagHint');
+  el.textContent = `提示: ${hintText}`;
+  el.classList.add('is-unlocked');
+  showToast('已解锁特征提示（本题结算 -100 分）', 'amber');
+}
+
+function handleAnswer(selected, clickedBtn) {
+  if (game.answered || !game.pkg) return;
+  game.answered = true;
+  document.getElementById('btnHint').disabled = true;
+  document.getElementById('liveDecayBadge').textContent = '已结算';
+  const correct = selected === game.pkg.meta.answer;
+  const rawScore = currentPotentialScore();
+  const mult = streakMultiplier(game.streak);
+  const gained = correct ? Math.max(50, Math.round(rawScore * mult) - (game.hintUsed ? 100 : 0)) : 0;
+
+  document.querySelectorAll('.choice-card').forEach((b) => {
+    b.disabled = true;
+    const txt = b.dataset.choice;
+    if (txt === game.pkg.meta.answer) {
+      b.classList.add('is-correct');
+    } else if (b === clickedBtn && !correct) {
+      b.classList.add('is-wrong');
+    } else {
+      b.classList.add('is-dimmed');
+    }
+  });
+
+  const banner = document.getElementById('resultBanner');
+  banner.classList.remove('hidden', 'is-correct', 'is-wrong');
+  const layerName = (LAYER_SPECS[Math.min(game.currentLayerIdx, 3)] || LAYER_SPECS[0]).name;
+  if (correct) {
+    game.totalScore += gained;
+    game.streak++;
+    banner.classList.add('is-correct');
+    banner.textContent = `抢答成功！${layerName} 阶段命中「${game.pkg.meta.answer}」，+${gained} 分 (×${mult.toFixed(1)})`;
+    showToast(`答对了！+${gained} 分`, 'emerald');
+  } else {
+    game.streak = 0;
+    banner.classList.add('is-wrong');
+    banner.textContent = `答错了，正确答案：${game.pkg.meta.answer}`;
+    showToast('答错了，可解锁原图或按 Space 下一题', 'rose');
+  }
+  updateScoreHUD();
+  document.getElementById('btnRevealFull').classList.remove('hidden');
+}
+
+async function drawLayerBytesToCanvas(bytes, mime, labelPrefix, expectedToken = game.runToken) {
+  const bmp = await createImageBitmap(new Blob([bytes], { type: mime }));
+  if (expectedToken !== game.runToken) {
+    bmp.close();
+    return false;
+  }
+  const dims = getValidDims(game.pkg?.meta?.dims);
+  const targetW = dims ? dims[0] : (bmp.width >= bmp.height ? Math.max(512, bmp.width) : Math.round(Math.max(512, bmp.height) * (bmp.width / bmp.height)));
+  const targetH = dims ? dims[1] : (bmp.height > bmp.width ? Math.max(512, bmp.height) : Math.round(Math.max(512, bmp.width) * (bmp.height / bmp.width)));
+  if (playCanvas.width !== targetW || playCanvas.height !== targetH) {
+    playCanvas.width = targetW;
+    playCanvas.height = targetH;
+  }
+  playCtx.imageSmoothingEnabled = true;
+  playCtx.imageSmoothingQuality = 'high';
+  playCtx.clearRect(0, 0, playCanvas.width, playCanvas.height);
+  playCtx.drawImage(bmp, 0, 0, playCanvas.width, playCanvas.height);
+  document.getElementById('stageRes').textContent = `${labelPrefix} (${bmp.width}×${bmp.height})`;
+  bmp.close();
+  return true;
+}
+
+function buildPixelOrder(w, h, mode) {
+  const n = w * h;
+  const order = new Uint32Array(n);
+  if (mode === 'scanline') {
+    for (let i = 0; i < n; i++) order[i] = i;
+    return order;
+  }
+  if (mode === 'scatter') {
+    for (let i = 0; i < n; i++) order[i] = i;
+    for (let i = n - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = order[i];
+      order[i] = order[j];
+      order[j] = t;
+    }
+    return order;
+  }
+  if (n <= 1) {
+    if (n === 1) order[0] = 0;
+    return order;
+  }
+
+  const cx = (w - 1) * 0.5;
+  const cy = (h - 1) * 0.5;
+  const invert = mode === 'edge_in';
+  const maxDist = cx * cx + cy * cy + 1.0;
+  const BUCKETS = 4096;
+  const scale = (BUCKETS - 1) / maxDist;
+  const qKeys = new Uint16Array(n);
+  const counts = new Uint32Array(BUCKETS);
+
+  for (let y = 0; y < h; y++) {
+    const dy = y - cy;
+    const dy2 = dy * dy;
+    const rowOff = y * w;
+    for (let x = 0; x < w; x++) {
+      const dx = x - cx;
+      const adx = dx < 0 ? -dx : dx;
+      const ady = dy < 0 ? -dy : dy;
+      const denom = adx + ady + 1e-6;
+      const oct = dx >= 0
+        ? (dy >= 0 ? dy / denom : 3 + adx / denom)
+        : (dy >= 0 ? 1 + adx / denom : 2 + ady / denom);
+      const dist = dx * dx + dy2 + oct * 0.235;
+      const raw = invert ? (maxDist - dist) : dist;
+      let q = (raw * scale) | 0;
+      if (q < 0) q = 0;
+      else if (q >= BUCKETS) q = BUCKETS - 1;
+      const idx = rowOff + x;
+      qKeys[idx] = q;
+      counts[q]++;
+    }
+  }
+
+  const offsets = new Uint32Array(BUCKETS);
+  let acc = 0;
+  for (let b = 0; b < BUCKETS; b++) {
+    offsets[b] = acc;
+    acc += counts[b];
+  }
+  for (let i = 0; i < n; i++) {
+    order[offsets[qKeys[i]]++] = i;
+  }
+  return order;
+}
+
+async function prepareImageDataReveal(layer, baseCanvas) {
+  const bmp = await createImageBitmap(new Blob([decodeLayerInstant(layer)], { type: layer.mime }));
+  const dims = getValidDims(game.pkg?.meta?.dims);
+  const targetW = dims ? dims[0] : (bmp.width >= bmp.height ? Math.max(512, bmp.width) : Math.round(Math.max(512, bmp.height) * (bmp.width / bmp.height)));
+  const targetH = dims ? dims[1] : (bmp.height > bmp.width ? Math.max(512, bmp.height) : Math.round(Math.max(512, bmp.width) * (bmp.height / bmp.width)));
+
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = bmp.width;
+  srcCanvas.height = bmp.height;
+  const sctx = srcCanvas.getContext('2d');
+  sctx.drawImage(bmp, 0, 0);
+  const srcImgData = sctx.getImageData(0, 0, bmp.width, bmp.height);
+  const src32 = new Uint32Array(srcImgData.data.buffer);
+
+  const workCanvas = document.createElement('canvas');
+  workCanvas.width = bmp.width;
+  workCanvas.height = bmp.height;
+  const wctx = workCanvas.getContext('2d');
+  if (baseCanvas) {
+    wctx.imageSmoothingEnabled = true;
+    wctx.drawImage(baseCanvas, 0, 0, bmp.width, bmp.height);
+  } else {
+    wctx.fillStyle = '#111622';
+    wctx.fillRect(0, 0, bmp.width, bmp.height);
+  }
+  const workImgData = wctx.getImageData(0, 0, bmp.width, bmp.height);
+  const work32 = new Uint32Array(workImgData.data.buffer);
+  const w = bmp.width;
+  const h = bmp.height;
+  bmp.close();
+
+  return { w, h, targetW, targetH, src32, workCanvas, wctx, workImgData, work32 };
+}
+
+function updateCrcHUD() {
+  document.getElementById('kpiCrc').textContent = `CRC OK: ${game.crcOk} · ARQ: ${game.crcRetry} · Fallback: ${game.arqFallbacks}`;
+}
+
+async function runProgressive204Decode(pkg) {
+  const token = ++game.runToken;
+  game.pkg = pkg;
+  game.running = true;
+  game.answered = false;
+  game.currentLayerIdx = 0;
+  game.decodeProgress = 0;
+  game.reqCount = 0;
+  game.headerBytes = 0;
+  game.crcOk = 0;
+  game.crcRetry = 0;
+  game.arqFallbacks = 0;
+  game.activeReveal = null;
+  game.slotCounts.fill(0);
+
+  document.getElementById('resultBanner').classList.add('hidden');
+  document.getElementById('btnRevealFull').classList.add('hidden');
+  document.getElementById('btnPlayStop').disabled = false;
+  document.getElementById('waterfallList').textContent = '';
+  document.getElementById('kpiHeaderBurn').textContent = 'Header: 0.0 KB';
+  updateCrcHUD();
+  document.getElementById('layerBar').style.width = '0%';
+  document.getElementById('stageRes').textContent = 'READY';
+  document.getElementById('liveDecayBadge').textContent = '当前可获 +1000';
+  drawSlotHistogram();
+  renderQuizChoices();
+
+  const completedLayers = new Set();
+  const totalSymsAll = pkg.layers.reduce((a, l) => a + l.totalSymbols, 0);
+  let doneSymsAll = 0;
+
+  for (let li = 0; li < pkg.layers.length; li++) {
+    if (token !== game.runToken) return;
+    const layer = pkg.layers[li];
+    game.currentLayerIdx = li;
+    document.getElementById('kpiLayer').textContent = `${layer.name} · 解码中`;
+    document.getElementById('kpiHuffSave').textContent = `哈夫曼 -${layer.savedPct.toFixed(1)}%`;
+    updateLadderUI(li, completedLayers);
+
+    const layerBuf = new Uint8Array(layer.rawLength);
+    const chunkOffsets = new Uint32Array(layer.chunkSlots.length);
+    let accOff = 0;
+    for (let ci = 0; ci < layer.chunkSlots.length; ci++) {
+      chunkOffsets[ci] = accOff;
+      accOff += Math.max(0, layer.chunkSlots[ci].length / 2 - 4);
+    }
+
+    const chunkQueue = layer.chunkSlots.map((_, ci) => ({ ci, retry: false, attempts: 0 }));
+    let rev = null;
+    let pxOrder = null;
+    let pxCursor = 0;
+    const totalChunks = layer.chunkSlots.length;
+    let chunksDoneInLayer = 0;
+
+    try {
+      rev = await prepareImageDataReveal(layer, li > 0 ? playCanvas : null);
+      if (token !== game.runToken) return;
+      game.activeReveal = rev;
+      document.getElementById('kpiLayer').textContent = `${layer.name} · ${rev.w}×${rev.h}`;
+      if (li === 0) {
+        playCanvas.width = rev.targetW;
+        playCanvas.height = rev.targetH;
+        playCtx.fillStyle = '#111622';
+        playCtx.fillRect(0, 0, playCanvas.width, playCanvas.height);
+      }
+      pxOrder = buildPixelOrder(rev.w, rev.h, game.revealMode);
+    } catch (err) {
+      if (token !== game.runToken) return;
+      console.warn(`[Ping2Pixel] ${layer.name} 渐进显影准备失败:`, err);
+      document.getElementById('kpiLayer').textContent = `${layer.name} · ${layer.size}px`;
+      showToast(`${layer.name} 渐进显影异常，将在本层完成时重绘: ${err.message}`, 'amber');
+    }
+
+    while (chunkQueue.length > 0) {
+      if (token !== game.runToken) return;
+      const tFrameStart = performance.now();
+      let frameSimMs = 0;
+      let lastChunkInfo = null;
+      let pixelsAdvanced = false;
+
+      while (chunkQueue.length > 0 && frameSimMs < 16) {
+        const job = chunkQueue.shift();
+        const slots = layer.chunkSlots[job.ci];
+        const rxSlots = new Uint8Array(slots.length);
+        const effStep = pkg.stepMs * (1 + Math.min(job.attempts, 3) * 0.6);
+        const baseRtt = 14;
+        let simDelaySum = 0;
+        let lastDelay = baseRtt;
+        let lastSlot = 0;
+
+        for (let si = 0; si < slots.length; si++) {
+          const activeJitter = performance.now() < game.burstJitterUntil ? Math.max(12, game.jitter * 3) : game.jitter;
+          const simDelay = Math.max(4, baseRtt + slots[si] * effStep + gauss() * activeJitter);
+          const decodedSlot = Math.max(0, Math.min(15, Math.round((simDelay - baseRtt) / effStep)));
+          rxSlots[si] = decodedSlot;
+          simDelaySum += simDelay;
+          lastDelay = simDelay;
+          lastSlot = decodedSlot;
+          game.reqCount++;
+          game.headerBytes += 224;
+          game.slotCounts[decodedSlot]++;
+          if (!job.retry) doneSymsAll++;
+        }
+
+        const chunkDelay = Math.min(130, (simDelaySum / Math.max(1, game.lanes)) / Math.max(1, game.mult));
+        frameSimMs += chunkDelay;
+        lastChunkInfo = { layerName: layer.name, ci: job.ci, symIdx: slots.length - 1, delay: lastDelay, slot: lastSlot, retry: job.retry };
+
+        const chunkByteLen = slots.length / 2;
+        const dataLen = chunkByteLen - 4;
+        const decodedBytes = new Uint8Array(chunkByteLen);
+        for (let i = 0; i < chunkByteLen; i++) {
+          decodedBytes[i] = (layer.slotToSym[rxSlots[i * 2]] << 4) | layer.slotToSym[rxSlots[i * 2 + 1]];
+        }
+        const payloadSlice = decodedBytes.subarray(0, dataLen);
+        const expectedCrc = ((decodedBytes[dataLen] << 24) | (decodedBytes[dataLen + 1] << 16) | (decodedBytes[dataLen + 2] << 8) | decodedBytes[dataLen + 3]) >>> 0;
+        const actualCrc = crc32(payloadSlice);
+
+        if (actualCrc !== expectedCrc && job.attempts < 4) {
+          game.crcRetry++;
+          chunkQueue.push({ ci: job.ci, retry: true, attempts: job.attempts + 1 });
+        } else {
+          let cleanSlice = payloadSlice;
+          if (actualCrc === expectedCrc) {
+            game.crcOk++;
+          } else {
+            const fb = new Uint8Array(dataLen);
+            for (let i = 0; i < dataLen; i++) {
+              fb[i] = (layer.slotToSym[slots[i * 2]] << 4) | layer.slotToSym[slots[i * 2 + 1]];
+            }
+            cleanSlice = fb;
+            game.arqFallbacks++;
+          }
+          const offset = chunkOffsets[job.ci];
+          layerBuf.set(cleanSlice.subarray(0, Math.min(dataLen, layer.rawLength - offset)), offset);
+          chunksDoneInLayer++;
+
+          if (rev && pxOrder) {
+            const targetIdx = Math.min(pxOrder.length, Math.ceil((chunksDoneInLayer / totalChunks) * pxOrder.length));
+            const src32 = rev.src32;
+            const work32 = rev.work32;
+            for (; pxCursor < targetIdx; pxCursor++) {
+              const pIdx = pxOrder[pxCursor];
+              work32[pIdx] = src32[pIdx];
+            }
+            pixelsAdvanced = true;
+          }
+        }
+      }
+
+      game.decodeProgress = doneSymsAll / Math.max(1, totalSymsAll);
+      if (lastChunkInfo) {
+        playSymbolTone(lastChunkInfo.slot);
+        pushWaterfall(lastChunkInfo.layerName, lastChunkInfo.ci, lastChunkInfo.symIdx, lastChunkInfo.delay, lastChunkInfo.slot, lastChunkInfo.retry);
+      }
+      document.getElementById('kpiHeaderBurn').textContent = `Header: ${(game.headerBytes / 1024).toFixed(1)} KB`;
+      updateCrcHUD();
+      document.getElementById('layerBar').style.width = `${Math.min(100, game.decodeProgress * 100)}%`;
+      document.getElementById('liveDecayBadge').textContent = game.answered ? '已结算' : `当前可获 +${currentPotentialScore()}`;
+      drawSlotHistogram();
+
+      if (rev && pxOrder && pixelsAdvanced) {
+        rev.wctx.putImageData(rev.workImgData, 0, 0);
+        playCtx.imageSmoothingEnabled = true;
+        playCtx.imageSmoothingQuality = 'medium';
+        playCtx.drawImage(rev.workCanvas, 0, 0, playCanvas.width, playCanvas.height);
+
+        if (game.revealMode === 'scanline' && pxCursor < pxOrder.length) {
+          const scanY = Math.floor(pxOrder[pxCursor] / rev.w) * (playCanvas.height / rev.h);
+          playCtx.fillStyle = 'rgba(56, 189, 248, 0.78)';
+          playCtx.fillRect(0, scanY, playCanvas.width, 2);
+        }
+        document.getElementById('stageRes').textContent = `${layer.name} 显影 ${Math.round((pxCursor / pxOrder.length) * 100)}%`;
+      }
+
+      const elapsedReal = performance.now() - tFrameStart;
+      const sleepMs = Math.max(0, Math.min(130, Math.round(frameSimMs - elapsedReal)));
+      if (sleepMs > 0 || chunkQueue.length > 0) {
+        await new Promise((r) => setTimeout(r, sleepMs));
+      }
+      if (token !== game.runToken) return;
+    }
+
+    game.activeReveal = null;
+    completedLayers.add(li);
+    try {
+      const drawn = await drawLayerBytesToCanvas(layerBuf, layer.mime, `${layer.name} 完成`, token);
+      if (!drawn || token !== game.runToken) return;
+    } catch (err) {
+      if (token !== game.runToken) return;
+      console.warn(`[Ping2Pixel] ${layer.name} 渲染失败:`, err);
+      showToast(`${layer.name} 图像渲染失败: ${err.message}`, 'rose');
+      game.running = false;
+      document.getElementById('btnPlayStop').disabled = true;
+      document.getElementById('kpiLayer').textContent = `${layer.name} 解码失败`;
+      return;
+    }
+    updateLadderUI(li + 1, completedLayers);
+    drawSlotHistogram();
+  }
+
+  if (token === game.runToken) {
+    game.running = false;
+    game.activeReveal = null;
+    document.getElementById('btnPlayStop').disabled = true;
+    document.getElementById('kpiLayer').textContent = '高清解码完成';
+    document.getElementById('layerBar').style.width = '100%';
+    updateLadderUI(-1, completedLayers);
+  }
+}
+
+// ============== Lazy-Loading .zbp & Background Prefetch ==============
+async function ensureZbpLoaded(item) {
+  if (item.pkg) return item.pkg;
+  if (!item.loadingPromise && item.url) {
+    item.loadingPromise = fetch(item.url)
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.text();
+      })
+      .then((txt) => {
+        item.pkg = parseZBP(txt);
+        item.cp = resolveRosterCp(item.pkg.meta?.answer, item.pkg.meta?.cp || item.cp);
+        return item.pkg;
+      })
+      .catch((err) => {
+        item.loadingPromise = null;
+        throw err;
+      });
+  }
+  return item.loadingPromise;
+}
+
+function prefetchNextZbp() {
+  if (game.poolMode !== 'zbp' || game.zbpDeck.length === 0) return;
+  const nextIdx = game.zbpPtr < game.zbpDeck.length ? game.zbpPtr : 0;
+  const nextItem = game.zbpDeck[nextIdx];
+  if (nextItem && !nextItem.pkg && nextItem.url) ensureZbpLoaded(nextItem).catch(() => {});
+}
+
+function prepareRoundReset(layerStatusText) {
+  game.runToken++;
+  game.running = false;
+  game.pkg = null;
+  game.activeReveal = null;
+  game.answered = false;
+  game.hintUsed = false;
+  document.getElementById('btnHint').disabled = true;
+  document.getElementById('btnPlayStop').disabled = true;
+  document.getElementById('resultBanner').classList.add('hidden');
+  document.getElementById('btnRevealFull').classList.add('hidden');
+  document.getElementById('kpiLayer').textContent = layerStatusText;
+  setChoicesGridMessage('正在加载题目...');
+}
+
+function drawCanvasMessage(lines) {
+  playCanvas.width = 512;
+  playCanvas.height = 512;
+  playCtx.fillStyle = '#111622';
+  playCtx.fillRect(0, 0, 512, 512);
+  playCtx.textAlign = 'center';
+  lines.forEach(({ text, y, color, font }) => {
+    playCtx.fillStyle = color;
+    playCtx.font = font;
+    playCtx.fillText(text, 256, y);
+  });
+}
+
+async function drawNextRandomQuiz() {
+  if (game.loading) return;
+
+  if (game.poolMode === 'zbp') {
+    if (game.zbpDeck.length === 0) {
+      showToast('当前 .zbp 题池为空，请在「设置」中导入 .zbp 或切至 Danbooru 模式', 'amber');
+      return;
+    }
+    if (game.zbpPtr >= game.zbpDeck.length) {
+      game.zbpDeck = buildBalancedDeck(game.zbpDeck, (x) => x.cp, (x) => x.id);
+      game.zbpPtr = 0;
+      showToast('题池已完成一轮，已重新均衡洗牌', 'cyan');
+    }
+    const item = game.zbpDeck[game.zbpPtr++];
+    prepareRoundReset('加载中...');
+    game.loading = true;
+    document.getElementById('btnPlayStart').disabled = true;
+    try {
+      const pkg = await ensureZbpLoaded(item);
+      recordRecent(item.id);
+      document.getElementById('postCredit').textContent = `${item.fileName}`;
+      game.loading = false;
+      document.getElementById('btnPlayStart').disabled = false;
+      prefetchNextZbp();
+      runProgressive204Decode(pkg);
+    } catch (err) {
+      game.loading = false;
+      document.getElementById('btnPlayStart').disabled = false;
+      document.getElementById('kpiLayer').textContent = '加载失败';
+      setChoicesGridMessage(`加载 ${item.fileName} 失败，请点击「下一题」重试`);
+      drawCanvasMessage([
+        { text: `加载失败: ${err.message.slice(0, 48)}`, y: 256, color: '#fda4af', font: '15px sans-serif' }
+      ]);
+      showToast(`加载 ${item.fileName} 失败: ${err.message}`, 'rose');
+    }
+    return;
+  }
+
+  prepareRoundReset('拉取中...');
+  game.loading = true;
+  document.getElementById('btnPlayStart').disabled = true;
+  drawCanvasMessage([
+    { text: '正在从 Danbooru 拉取高分角色图...', y: 256, color: '#93c5fd', font: '15px sans-serif' }
+  ]);
+
+  try {
+    if (game.danbooruPtr >= game.danbooruDeck.length) rebuildDanbooruDeck();
+    const target = game.danbooruDeck[game.danbooruPtr++];
+    const fetched = await fetchRandomDanbooruFemaleImage(target);
+    recordRecent(`char:${target.tag}`);
+    const { choices, topShared } = pickSimilarDistractors(target, fetched.liveTags);
+    const tagLine = [...fetched.liveTags].slice(0, 4).join(', ') || topShared.join(', ');
+    document.getElementById('postCredit').textContent = `#${fetched.postId} · ★${fetched.score}`;
+    const pkg = encodeFullZBP(
+      fetched.canvas,
+      {
+        answer: target.name,
+        choices,
+        tags: tagLine,
+        series: target.series || '',
+        cp: target.cp,
+        dims: [fetched.canvas.width, fetched.canvas.height]
+      },
+      25
+    );
+    game.loading = false;
+    document.getElementById('btnPlayStart').disabled = false;
+    runProgressive204Decode(pkg);
+  } catch (err) {
+    game.loading = false;
+    document.getElementById('btnPlayStart').disabled = false;
+    document.getElementById('kpiLayer').textContent = '拉取失败';
+    setChoicesGridMessage('Danbooru 拉取失败，请检查代理配置或点顶栏切回内置 .zbp 题池');
+    drawCanvasMessage([
+      { text: `连接受限: ${err.message.slice(0, 48)}`, y: 242, color: '#fda4af', font: '15px sans-serif' },
+      { text: '点击右上角「设置」填写 HTTPS 代理，或切回内置 .zbp 题池', y: 272, color: '#cbd5e1', font: '13px sans-serif' }
+    ]);
+    showToast(err.message, 'rose');
+  }
+}
