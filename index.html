@@ -4,7 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ping2Pixel · 零载荷延迟谱显影猜角色</title>
-  <link rel="stylesheet" href="./assets/style.css" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('ping2pixel_theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.setAttribute('data-theme', saved);
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./assets/style.css?v=20261204d" />
 </head>
 <body>
   <div id="toastBox" class="toast-box" aria-live="polite"></div>
@@ -101,6 +111,7 @@
         </nav>
 
         <button id="btnToggleTelemetry" type="button" class="icon-btn" aria-pressed="true">收起 204 遥测</button>
+        <button id="btnThemeToggle" type="button" class="icon-btn" aria-pressed="false" title="切换白天 / 黑夜模式">暗夜</button>
         <button id="btnOpenSettings" type="button" class="icon-btn" title="题源与代理设置">设置</button>
       </div>
     </div>
@@ -437,12 +448,12 @@
     </div>
   </main>
 
-  <script src="./assets/js/utils.js"></script>
-  <script src="./assets/js/codec.js"></script>
-  <script src="./assets/js/danbooru.js"></script>
-  <script src="./assets/js/engine.js"></script>
-  <script src="./assets/js/workshop.js"></script>
-  <script src="./assets/js/decoder.js"></script>
-  <script src="./assets/js/app.js"></script>
+  <script src="./assets/js/utils.js?v=20261204d"></script>
+  <script src="./assets/js/codec.js?v=20261204d"></script>
+  <script src="./assets/js/danbooru.js?v=20261204d"></script>
+  <script src="./assets/js/engine.js?v=20261204d"></script>
+  <script src="./assets/js/workshop.js?v=20261204d"></script>
+  <script src="./assets/js/decoder.js?v=20261204d"></script>
+  <script src="./assets/js/app.js?v=20261204d"></script>
 </body>
 </html>

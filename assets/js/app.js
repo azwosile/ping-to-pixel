@@ -29,6 +29,27 @@ function registerLive204ServiceWorker() {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
+function applyTheme(theme, persist = false) {
+  const next = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  if (persist) {
+    try {
+      localStorage.setItem('ping2pixel_theme', next);
+    } catch (_) {}
+  }
+  const btn = document.getElementById('btnThemeToggle');
+  if (btn) {
+    const dark = next === 'dark';
+    btn.textContent = dark ? '白天' : '暗夜';
+    btn.setAttribute('aria-pressed', String(dark));
+    btn.title = dark ? '切换为白天画廊模式' : '切换为暗夜显影模式';
+  }
+  if (typeof drawSlotHistogram === 'function') drawSlotHistogram();
+  if (typeof encHasImage !== 'undefined' && !encHasImage && typeof drawEmptyEncoderCanvas === 'function') {
+    drawEmptyEncoderCanvas();
+  }
+}
+
 function toggleTelemetryRail(forceCollapsed) {
   const view = document.getElementById('viewPlay');
   const btn = document.getElementById('btnToggleTelemetry');
@@ -57,36 +78,60 @@ function saveProxyUrlFromInput(showSavedToast = false) {
   }
 }
 
+function openSettingsModal() {
+  const modal = document.getElementById('settingsModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  modal.setAttribute('aria-hidden', 'false');
+}
+
+function closeSettingsModal() {
+  const modal = document.getElementById('settingsModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.setAttribute('aria-hidden', 'true');
+}
+
+function onEl(id, eventName, handler) {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener(eventName, handler);
+}
+
 function initAppBindings() {
-  document.getElementById('tabPlay').addEventListener('click', () => switchTab('play'));
-  document.getElementById('tabEncode').addEventListener('click', () => switchTab('encode'));
-  const tabDecode = document.getElementById('tabDecode');
-  if (tabDecode) tabDecode.addEventListener('click', () => switchTab('decode'));
+  // Settings modal bindings first so settings never break regardless of other optional widgets
+  onEl('btnOpenSettings', 'click', (e) => {
+    e.preventDefault();
+    openSettingsModal();
+  });
+  onEl('btnCloseSettings', 'click', closeSettingsModal);
+  onEl('settingsModal', 'click', (e) => {
+    if (e.target.id === 'settingsModal') closeSettingsModal();
+  });
+
+  onEl('tabPlay', 'click', () => switchTab('play'));
+  onEl('tabEncode', 'click', () => switchTab('encode'));
+  onEl('tabDecode', 'click', () => switchTab('decode'));
 
   // Top-bar quick switch between Built-in .zbp and Danbooru Live API
-  document.getElementById('btnQuickZbp').addEventListener('click', () => {
+  onEl('btnQuickZbp', 'click', () => {
     setPoolMode('zbp', { toast: true });
   });
-  document.getElementById('btnQuickDanbooru').addEventListener('click', () => {
+  onEl('btnQuickDanbooru', 'click', () => {
     setPoolMode('danbooru', { openProxyGuideIfEmpty: true, toast: true });
   });
 
   // Collapsible 204 Telemetry Side Rail
-  document.getElementById('btnToggleTelemetry').addEventListener('click', () => toggleTelemetryRail());
+  onEl('btnToggleTelemetry', 'click', () => toggleTelemetryRail());
 
-  // Settings modal
-  document.getElementById('btnOpenSettings').addEventListener('click', () => {
-    document.getElementById('settingsModal').classList.remove('hidden');
-  });
-  document.getElementById('btnCloseSettings').addEventListener('click', () => {
-    document.getElementById('settingsModal').classList.add('hidden');
-  });
-  document.getElementById('settingsModal').addEventListener('click', (e) => {
-    if (e.target.id === 'settingsModal') e.currentTarget.classList.add('hidden');
+  // Light / Dark Theme Toggle
+  onEl('btnThemeToggle', 'click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(next, true);
+    showToast(next === 'dark' ? '已切换至黑夜显影模式' : '已切换至白天画廊模式', 'cyan');
   });
 
   // Play controls
-  document.getElementById('btnPlayStart').addEventListener('click', drawNextRandomQuiz);
+  onEl('btnPlayStart', 'click', drawNextRandomQuiz);
   document.getElementById('btnPlayStop').addEventListener('click', () => {
     game.runToken++;
     game.running = false;
@@ -282,9 +327,23 @@ function initAppBindings() {
 // ============== Boot: Load roster.json & Lazy-Index zbp_pack/manifest.json ==============
 (async function boot() {
   registerLive204ServiceWorker();
-  initWorkshopBindings();
-  initDecoderBindings();
-  initAppBindings();
+  const initialTheme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+  try {
+    initAppBindings();
+  } catch (err) {
+    console.error('[Ping2Pixel] initAppBindings error:', err);
+  }
+  try {
+    if (typeof initWorkshopBindings === 'function') initWorkshopBindings();
+  } catch (err) {
+    console.error('[Ping2Pixel] initWorkshopBindings error:', err);
+  }
+  try {
+    if (typeof initDecoderBindings === 'function') initDecoderBindings();
+  } catch (err) {
+    console.error('[Ping2Pixel] initDecoderBindings error:', err);
+  }
+  applyTheme(initialTheme, false);
   drawEmptyEncoderCanvas();
   drawSlotHistogram();
 

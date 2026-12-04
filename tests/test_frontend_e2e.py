@@ -803,13 +803,33 @@ def test_quick_danbooru_toggle_proxy_check_and_collapsible_telemetry(browser, ht
         assert page.evaluate("() => game.poolMode") == "danbooru"
         assert page.locator("#settingsModal").is_visible() is False
 
-        # 4. Collapsible 204 telemetry side rail
+        # 4. Collapsible 204 telemetry side rail & Light/Dark theme persistence
         assert page.locator("#telemetryRail").is_visible() is True
         page.click("#btnToggleTelemetry")
         assert page.locator("#telemetryRail").is_visible() is False
         assert "展开" in page.locator("#btnToggleTelemetry").text_content()
         page.click("#btnToggleTelemetry")
         assert page.locator("#telemetryRail").is_visible() is True
+
+        # Switch to Dark mode and verify persistence across reload
+        assert page.locator("#btnThemeToggle").text_content().strip() == "暗夜"
+        page.click("#btnThemeToggle")
+        assert page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "dark"
+        assert page.locator("#btnThemeToggle").text_content().strip() == "白天"
+        page.reload(wait_until="domcontentloaded")
+        wait_for_boot(page)
+        assert page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "dark"
+        assert page.locator("#btnThemeToggle").text_content().strip() == "白天"
+        page.click("#btnThemeToggle")
+        assert page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "light"
+
+        # Settings button works across Play, Workshop, and Decoder tabs in both themes
+        for tab_id in ("#tabPlay", "#tabEncode", "#tabDecode", "#tabPlay"):
+            page.click(tab_id)
+            page.click("#btnOpenSettings")
+            assert page.locator("#settingsModal").is_visible() is True
+            page.click("#btnCloseSettings")
+            assert page.locator("#settingsModal").is_visible() is False
 
         # 5. Smart hint algorithm filters noisy tags and emits only ONE concise clue (never series + multi-tag dump)
         hint_check = page.evaluate(

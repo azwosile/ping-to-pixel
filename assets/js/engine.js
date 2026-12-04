@@ -12,6 +12,16 @@ const slotColors = [
   '#d97706', '#ea580c', '#e11d48', '#be123c',
   '#c026d3', '#6366f1', '#64748b', '#475569'
 ];
+const slotColorsDark = [
+  '#38bdf8', '#22d3ee', '#34d399', '#4ade80',
+  '#60a5fa', '#818cf8', '#a78bfa', '#c084fc',
+  '#fbbf24', '#fb923c', '#fb7185', '#f43f5e',
+  '#e879f9', '#93c5fd', '#94a3b8', '#64748b'
+];
+
+function isDarkTheme() {
+  return document.documentElement.getAttribute('data-theme') === 'dark';
+}
 
 const game = {
   poolMode: 'danbooru',
@@ -286,6 +296,8 @@ function drawSlotHistogram() {
   const ctx = histCtx;
   const w = histCanvas.width;
   const h = histCanvas.height;
+  const dark = isDarkTheme();
+  const palette = dark ? slotColorsDark : slotColors;
   ctx.clearRect(0, 0, w, h);
   const maxC = Math.max(1, ...game.slotCounts);
   const padL = 6;
@@ -294,7 +306,7 @@ function drawSlotHistogram() {
   const padT = 8;
   const bw = (w - padL - padR) / 16;
 
-  ctx.strokeStyle = 'rgba(17, 22, 34, 0.08)';
+  ctx.strokeStyle = dark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(17, 22, 34, 0.08)';
   ctx.lineWidth = 1;
   for (let i = 1; i <= 3; i++) {
     const y = padT + ((h - padT - padB) * i) / 4;
@@ -306,10 +318,10 @@ function drawSlotHistogram() {
   for (let s = 0; s < 16; s++) {
     const barH = (game.slotCounts[s] / maxC) * (h - padT - padB);
     const x = padL + s * bw;
-    ctx.fillStyle = slotColors[s];
+    ctx.fillStyle = palette[s];
     ctx.fillRect(x + 2, h - padB - barH, Math.max(4, bw - 4), barH);
     if (s % 2 === 0 || s === 15) {
-      ctx.fillStyle = '#5b677c';
+      ctx.fillStyle = dark ? '#94a3b8' : '#5b677c';
       ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(s === 0 ? '0ms' : `S${s}`, x + bw / 2, h - 4);

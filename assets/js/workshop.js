@@ -10,15 +10,16 @@ let encMetaSeries = '';
 let encMetaCp = '';
 
 function drawEmptyEncoderCanvas() {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
   encCanvas.width = 512;
   encCanvas.height = 512;
-  encCtx.fillStyle = '#f4f6f9';
+  encCtx.fillStyle = dark ? '#131924' : '#f4f6f9';
   encCtx.fillRect(0, 0, 512, 512);
-  encCtx.fillStyle = '#5b677c';
+  encCtx.fillStyle = dark ? '#cbd5e1' : '#5b677c';
   encCtx.font = '600 24px sans-serif';
   encCtx.textAlign = 'center';
   encCtx.fillText('拖拽或点击上传图片', 256, 246);
-  encCtx.fillStyle = '#7c889c';
+  encCtx.fillStyle = dark ? '#8b99b0' : '#7c889c';
   encCtx.font = '18px sans-serif';
   encCtx.fillText('也支持 Ctrl+V 粘贴或随机拉图', 256, 282);
 }

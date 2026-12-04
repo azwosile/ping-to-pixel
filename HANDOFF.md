@@ -1,85 +1,76 @@
-# ZBP-204 项目交接文档（HANDOFF）
+# Ping2Pixel（ZBP-204）项目交接与视频介绍手册
 
-> 本文档同步反映全项目审查与修复完成后的当前仓库状态。
-> - 快速上手与参数说明见 [README.md](./README.md)
-> - 全部 33 项审查台账与后续演进方案见 [ROADMAP.md](./ROADMAP.md)
-
----
-
-## 1. 当前仓库文件清单
-
-| 路径 | 规模 / 现状 | 职责说明 |
-| :--- | :--- | :--- |
-| `index.html` | 1965 行（单文件零构建） | 纯前端猜角色与制谱工坊（Tailwind CDN v3.4.17 + 内联 JS），含 v2/v3 编解码与校验、`ImageData` 显影引擎、16 槽示波器与 204 瀑布流 |
-| `roster.json` | 133 行（32 部作品、131 位角色） | 前后端共享女角色池（`tag`, `name`, `cp`, `series`, `app`） |
-| `build_danbooru_zbp_pack.py` | 485 行 | Python 离线批量制谱脚本（仅依赖 `pillow`），支持 v3 `S:<hex>` 与 `--v2` `C:<ms>` |
-| `zbp_pack/manifest.json` | 343 行（`version: 2`, `count: 24`） | 24 题内置题包索引，含 `cp`、`series`、`dims: [512, 512]`、`format: "v2"` 等完整元数据 |
-| `zbp_pack/quiz_01..24_*.zbp` | 24 个文件（总计 9,032,689 字节） | 完整保留的预置 v2 `512×512` 题包（CRC32 全校验通过，与 `roster.json` 对齐） |
-| `cloudflare-worker/worker.js` | 224 行 | Danbooru API 与 CDN CORS 代理 Worker（含严格 `ALLOWED_ORIGINS` 与分域名路径白名单） |
-| `tests/test_zbp_codec_and_pack.py` | 611 行 | 现有 24 题包兼容校验、`roster.json` 完整性及制谱脚本离线 Mock 集成测试 |
-| `tests/test_frontend_e2e.py` | 736 行 | Playwright Chromium 前端启动、游玩交互、性能、竞态、XSS/校验与制谱工坊 E2E 测试 |
-| `tests/test_worker.mjs` | 307 行 | Node.js Worker 代理安全策略、缓存状态码、重定向拦截与异常响应单元测试 |
-| `README.md` | 使用说明文档 | 两种开箱游玩方式、快捷键、CLI 参数、Worker 部署与测试命令 |
-| `HANDOFF.md` | 交接文档（本文件） | 仓态盘点、修复摘要、R5 用户决策记录、兼容性不变量与验证结果 |
-| `ROADMAP.md` | 审查台账与演进方案 | 纯文档承载 R1 全部 33 项审查与处置台账、R3 后续扩展方案与 `P0`–`P2` 优先级 |
+> **一句话定位**：**响应体严格 `0 B`（HTTP `204 No Content`），只靠毫秒级延迟，也能把二次元角色一步步画出来**——集原理演示、抢答猜角色、拖拽制谱与 `.zbp` 无损解码于一体的零构建趣味 Web 项目。
+>
+> - **在线体验**：https://azwosile.github.io/ping-to-pixel/
+> - **代码仓库**：https://github.com/azwosile/ping-to-pixel
+> - **关联文档**：[使用指南 README.md](./README.md) · [33 项审查台账与演进路线 ROADMAP.md](./ROADMAP.md)
 
 ---
 
-## 2. 本轮已落地的核心修复（严格遵循 R2 不提前实装新功能）
+## 1. 核心技术梗（视频科普核心素材）
 
-### 2.1 前端与协议编解码（`index.html`）
-- **协议安全与完整性校验（`PROT-01`, `PROT-02`）**：强化 `parseZBP` 对行序、重复 `META`、Base64/JSON、`META.answer`/`choices`/`dims`、MIME 白名单、`rawLength`、`mapHex` 16 进制全排列、`S:`/`C:` 格式、载荷总字节数与每块 CRC32 的预校验；`runProgressive204Decode` 按实际块长累加偏移；`decodeLayerInstant` 强制逐块校验 CRC32；`btnRevealFull` 增加 `try/catch` 错误保护。
-- **诚实 204 遥测与帧预算优化（`PROT-03`, `PROT-05`, `PROT-06`）**：ARQ 4 次退避耗尽后的兜底数据不再虚假累加 `crcOk++`，改为独立统计 `game.arqFallbacks` 并展示 `CRC OK: X · ARQ: Y · Fallback: Z`；引入 ~16ms 帧时间预算累加器解决高倍速被 `16ms/chunk` 钳位及音画/DOM 过载问题；`buildPixelOrder` 的 `spiral`/`edge_in` 改用 16-bit 量化计数排序，消除 `768×768` 主线程阻塞（`< 20ms`）。
-- **竞态、分辨率与透明通道（`PROT-04`, `PROT-07`, `PROT-08`, `FE-08`）**：`drawLayerBytesToCanvas` 增加 `expectedToken` 核验防旧层异步覆写；`prepareImageDataReveal` 异常不再静默吞噬；`#kpiLayer` 展示真实解码图层像素尺寸而非写死 `768px`；`canvasToBytes` 仅在降级 JPEG 时合成 `#070b14` 背景；`btnRevealFull` 同步更新 `#kpiLayer` 为 `'原比例高清'`。
-- **XSS 防护与状态机修复（`FE-01`, `FE-02`, `FE-03`, `FE-04`, `FE-05`, `FE-06`, `FE-09`）**：`renderQuizChoices` 与 `pushWaterfall` 全面改用 `document.createElement` + `textContent`；`ensureZbpLoaded` 在 `.catch` 清空 `loadingPromise` 允许失败重试；抽离 `prepareRoundReset` 在抽题开始即清除旧 `pkg` 与交互按钮；`handleAnswer` 立即刷新 `#liveDecayBadge` 为 `已结算`；`#btnPlayStop` 定名为「停止」并清除残留扫描线；新增 `resolveRosterCp` 兜底映射 `cp` 并通过 `syncSeriesFilterState` 在 `.zbp` 模式禁用 `#selSeriesFilter`；重复导入同名 `.zbp` 按 `id` 去重；修正静态文案 `131 角色` 并完善 `file://` 自动切 `.zbp` 与引导提示。
-- **制谱工坊与 Danbooru 拉取稳健性（`FE-07`, `PACK-04`）**：本地上传清空 `value` 与残留 `encMetaSeries`/`encMetaCp`、补充 `img.onerror`；`btnBuildZbp` 校验 4 项非空且互不重复并执行 `fisherYatesShuffle` 洗牌；下载文件名按勾选区分 `zbp-v3-`/`zbp-v2-`；前后端 Danbooru API 请求统一 `limit=100` 且校验数组响应，前端移除冗余同 URL `<img>` 试探。
-
-### 2.2 题库与制谱工具链（`roster.json`, `build_danbooru_zbp_pack.py`, `zbp_pack/manifest.json`）
-- **`roster.json`（`PACK-06`）**：修正 `hsr` 布洛妮娅 tag 为 `bronya_rand`；为 `kasane_teto` 补 `drill_hair`、为 `hakurei_reimu` 补 `ribbon` 消除孤立特征标签。
-- **`build_danbooru_zbp_pack.py`（`PACK-02`, `PACK-03`, `PACK-04`, `PACK-05`, `PROT-08`）**：增加 CLI 参数范围校验；`http_get` 支持 429/5xx 指数退避重试（识别 `Retry-After`）；遇 `SKIP`/`ERR` 从平衡池递补抽样并全程遵守 `--delay`；每题产出及 `finally` 原子写入 `manifest.json`；安全清理残留 `quiz_\d+_\d+\.zbp` 与旧 manifest 记载文件；`to_rgb_dark_bg` 将透明图合成至 `#070b14`；L4 `eff_edge` 与 `--max-dim` 对齐确保 `meta.dims` 与 L4 实测尺寸一致。
-- **`zbp_pack/manifest.json`（`PACK-01`）**：保留 24 个现有 `.zbp` 文件不变，补全 `version: 2`、`format: "v2"` 与逐题 `cp`、`series`、`dims: [512, 512]`。
-
-### 2.3 Cloudflare Worker（`cloudflare-worker/worker.js`）
-- **`DEPLOY-01`, `DEPLOY-02`, `DEPLOY-03`**：拒绝非空端口与 URL 凭证；配置 `ALLOWED_ORIGINS` 时保留根路径 `/` 无 `Origin` 健康检查返回 `200`，对所有 `?url=` 请求强制要求白名单 `Origin`（缺失或非法返回 `403`）；按域名收窄路径白名单（`danbooru.donmai.us` 仅 `/posts.json`、`/posts/<id>.json`；`cdn.donmai.us` 仅 `/data/`、`/original/`、`/sample/`）；上游 `fetch` 设置 `redirect: "manual"` + `15s` 超时并返回带 CORS 头的 `502`；通过 `cacheTtlByStatus` 与 `Cache-Control: no-store` 禁止缓存 3xx/4xx/5xx；剥离上游 `Access-Control-*`/`Set-Cookie*`；`HEAD`/`204`/`304` 严格返回 `null` body；`OPTIONS` 补充 `Access-Control-Max-Age: 86400`。
+1. **零载荷延迟调制（HTTP `204 No Content`）**：
+   - 将图片编码为 4 层渐进 WebP（`L1 64px → L2 128px → L3 256px → L4 原比例 ≤768px`），每 64 B 分块附带 **CRC32** 校验，拆为 4-bit 符号（`0–15`）。
+   - 统计每层符号频率并执行**哈夫曼零延迟重映射**（最高频符号映射到 `0ms` 槽位），降低整体耗时。
+   - 服务端仅等待对应槽位毫秒后返回 **`HTTP 204 No Content`（响应体严格 `0 B`）**，客户端通过测量往返时间还原字节流。
+2. **F12 可实拍真实 `204` 流**：
+   - 默认经本地 Service Worker（`sw.js`）拦截 `./zbp204` 返回真实 `HTTP 204`；也可切至香港 ECS 公网端点 `/zbp204` 观测跨公网 `HTTP/2 204`。
+   - **演示方式**：按 `F12` → `Network` → 筛选框输入 `zbp204` → 开题，即可拍到满屏 `204` 状态码、`0 B` 响应体与毫秒级瀑布条。
+3. **信道抖动与诚实 ARQ 遥测**：
+   - 支持调节并发（`8–64`）、倍速（`1x–30x`，16ms 帧预算不卡顿）、抖动（`0–12ms`），点「踢路由器」注入 1.8s 突发抖动。
+   - CRC 校验失败触发最多 4 次指数退避重传，耗尽后启用兜底防卡死，并如实独立统计 `CRC OK · ARQ · Fallback`（不造假计数）。
+4. **双格式 `.zbp` 延迟谱**：
+   - 同时兼容经典 **v2**（逗号毫秒 `C:<ms>`）与紧凑 **v3**（十六进制 `S:<hex>`，体积缩减约 78%），全链路严格校验行序、MIME、映射表全排列与逐块 CRC32。
 
 ---
 
-## 3. 已确认的项目方向决策（R5：`1A 2A 3A 4A 5aB 5bA 6A`）
+## 2. 全功能亮点速览
 
-| 决策编号 | 对应问题 | 用户确认结论 |
-| :--- | :--- | :--- |
-| **Q1 = A** | `PACK-01` | 保守兼容：保留 24 个现有 `.zbp` 二进制文本不动，仅补全 `manifest.json` 的 `version`/`cp`/`series`/`dims`/`format` 与前端 `ROSTER` `cp` 兜底。 |
-| **Q2 = A** | `PROT-03` | 可玩性 + 诚实遥测：保留 4 次退避后的容错兜底，不再虚假计入 `crcOk++`，单独统计与展示 `Fallback` 数量（`CRC OK: X · ARQ: Y · Fallback: Z`）。 |
-| **Q3 = A** | `DEPLOY-01`, `DEPLOY-03` | 严格同好站防盗刷：保留 `/` 健康检查 `200`，所有 `?url=` 请求须携带 `ALLOWED_ORIGINS` 白名单 `Origin`（否则 `403`）；分域名收窄路径白名单。 |
-| **Q4 = A** | `FE-09`, `DEPLOY-04` | 零构建单文件 + 改善引导：保留 Tailwind CDN；检测到 `file://` 时自动切至 `.zbp` 模式并给出「设置导入」或 `python -m http.server` 指引。 |
-| **Q5a = B** | `FE-04` | 纯缺陷修复：按钮更名为「停止」以匹配不可恢复终止语义，并在点击后清除残留扫描线（不提前新增暂停/继续状态机）。 |
-| **Q5b = A** | `FE-10` | 保持渐进锐化：`edge_in` 维持 L1 完成后全图糊底 + L2–L4 由外向内锐化。 |
-| **Q6 = A** | R1 / R3 交付边界 | 在仓库根目录新增纯文档 `ROADMAP.md` 承载 R1 审查台账与 R3 扩展方案，并在 `README.md` 与 `HANDOFF.md` 互链。 |
-
----
-
-## 4. 兼容性保证（Compatibility Invariants）
-
-1. **预置 24 题包零破坏回归**：`zbp_pack/quiz_01..24_*.zbp` 文件内容字节级未改，所有 24 份 `v2` `512×512` 谱文件通过独立黑盒解析器与 Pillow 解码校验。
-2. **双格式线协议兼容**：`parseZBP` 与 `serializeZBP` 同时完整支持 `v2`（`C:<ms,...>`）与 `v3`（`S:<hex>`），允许无 `META.dims` / `META.cp` 的旧文件通过 `ROSTER` 兜底正常工作。
-3. **开箱即用链路**：HTTP 服务启动后无 Worker 自动默认切至 `.zbp` 懒加载并预读下一题；`file://` 双击自动切至 `.zbp` 并给出明确离线导入或 HTTP 启动提示。
+| 模块 | 核心能力 |
+| :--- | :--- |
+| **视觉与双主题** | 纯手写零依赖 CSS（无 Tailwind CDN，断网双击 `file://` 也能完整渲染）；支持**白天冷银画廊 / 黑夜暗室显影**一键切换并自动记忆，示波器与画布同步换肤；右侧 204 遥测栏支持一键折叠，切换沉浸猜角色视图。 |
+| **高区分度阶梯计分** | 按清晰度层独立分值池：`L1 (1600→1200)`、`L2 (1050→750)`、`L3 (600→360)`、`L4 (260→100)`、完成保底 `80`；叠加显影难度系数（`edge_in ×1.25`、`scatter ×1.1`，开局锁定防刷分）+ 连胜阶梯（最高 `×2.2`）+ `SSS / S / A / B / C` 评级与算式展示。 |
+| **4 种显影模式** | `scanline`（逐行扫描 + 光标）、`scatter`（随机星尘）、`spiral`（中心扩散）、`edge_in`（边缘向中心收缩防秒杀）；采用 L1 缓存友好的 4096 桶计数排序，`768×768` 像素重排 `< 10ms`。 |
+| **克制单条线索提示** | 按 `H` 或点「提示」仅给 **1 条清洗后的中文线索**（如 `特征 · 绿发`），源头过滤 `hair_between_eyes` 等噪声词，得分按 `×0.7`（-30%）折算，不再把作品与多标签打包剧透。 |
+| **双题源一键切换** | 顶栏常驻 **「内置 `.zbp` ⇄ Danbooru 实时」** 开关：内置 24 题按需懒加载秒开；Danbooru 实时模式内置 **恰好 `204` 位实测验活角色（36 部作品）**，按作品均衡防连抽，并基于发色/发型/瞳色/同作品加权生成高相似干扰项。 |
+| **制谱工坊（Encoder）** | 支持**拖拽图片到预览框 / 点击选图 / `Ctrl+V` 粘贴**或随机拉图；自动校验选项非空去重与洗牌，一键生成并下载 v3/v2 `.zbp` 或直接试玩。 |
+| **独立解码器（Decoder）** | 支持拖拽或粘贴任意 `.zbp` 文件，逐块验 CRC32、防剧透隐藏/展开答案、查看 `L1–L4` 逐层缩略图与字节/省时统计、下载还原原图，或一键送去猜角色试玩 / 加入本地题池。 |
 
 ---
 
-## 5. 自动化验证命令与实测结果
+## 3. 仓库架构与部署说明
 
-在最终代码状态下运行以下两组自动化测试，全部通过（完整运行日志见 Teamwork 状态目录 `M4_TEST_RUN.log`）：
+### 3.1 目录全景
+- **前端（零构建纯静态）**：`index.html`、`assets/style.css`、`assets/js/`（`utils.js`、`codec.js`、`danbooru.js`、`engine.js`、`workshop.js`、`decoder.js`、`app.js`）、`sw.js`、`.nojekyll`。
+- **题库与制谱工具**：`roster.json`（204 角色 / 36 作品）、`zbp_pack/`（24 份向后兼容 v2 `.zbp` + `manifest.json`）、`build_danbooru_zbp_pack.py`（Python 离线批处理，含 429 重试与 RGBA 暗底合成）。
+- **安全代理与部署**：`cloudflare-worker/worker.js`（核心安全规则单一事实源）与 `vps-proxy/`（`server.mjs` 零依赖 Node 20 代理 + `Caddyfile.example` + `ping2pixel-proxy.service`）。
+- **自动化测试**：`tests/test_zbp_codec_and_pack.py`、`tests/test_frontend_e2e.py`（Playwright Chromium）、`tests/test_worker.mjs`、`tests/test_vps_proxy.mjs`。
 
-1. **Python 单元/集成 + Playwright Chromium 端到端测试**：
-   ```bash
-   pytest -q tests/test_zbp_codec_and_pack.py tests/test_frontend_e2e.py
-   ```
-   - **实测结果**：`19 passed, 1 warning in 18.23s`（退出码 `0`；warning 来自 `anyio` pytest 插件对 `CallSpec2` 的上游弃用提示）。
-   - **覆盖范围**：24 个 `zbp_pack/*.zbp` 全块 CRC32 + Pillow 解码 + `manifest.json` 元数据校验、`roster.json` 无重与修复校验、`build_danbooru_zbp_pack.py` v3/v2 回环 / RGBA 合成 / 递补 / 429 重试 / 非列表错误处理 / `--max-dim` / 安全清理 / `KeyboardInterrupt` 增量写出 / CLI 参数边界拒绝，以及 Playwright 下 HTTP 与 `file://` 启动、完整抢答/提示/解锁原图/停止清扫描线/ARQ `Fallback` 遥测、`buildPixelOrder` `< 20ms` 性能、帧预算、`runToken` 竞态、`FE-02` 重试、`parseZBP` 11 项畸形输入拒绝、DOM XSS 防护与重复导入去重、制谱工坊全流程。
+### 3.2 线上部署架构（0 域名成本）
+- **静态托管**：GitHub Pages（`https://azwosile.github.io/ping-to-pixel/`），免流量费且自带 HTTPS。
+- **实时抽图与公网 204 代理**：香港阿里云 ECS（Ubuntu 22.04）+ `sslip.io` 免注册域名（`https://47-243-160-24.sslip.io`，已内置网页默认值）+ Caddy 自动 HTTPS + `systemd` 守护本地 `127.0.0.1:8787`。
+- **安全防盗刷基线**：强制 `ALLOWED_ORIGINS=https://azwosile.github.io`、分域名路径白名单（仅 Danbooru `/posts*.json` 与 CDN `/data|original|sample/`）、拦截 30x 外跳与敏感头、单 IP 滑动窗口限流（代理 120 次/分，`/zbp204` 600 次/分）+ 64 MB 内存 LRU 缓存。
 
-2. **Cloudflare Worker 单元测试**：
-   ```bash
-   node --test tests/test_worker.mjs
-   ```
-   - **实测结果**：`tests 7, pass 7, fail 0`（退出码 `0`，耗时 `131.36ms`）。
-   - **覆盖范围**：`OPTIONS` 预检与 `Access-Control-Max-Age: 86400`、非 `GET`/`HEAD`/`OPTIONS` 返回 `405`、`ALLOWED_ORIGINS` 下 `/` 健康检查与 `?url=` `Origin` 强校验、分域名路径/端口/凭证/协议拦截、`redirect: "manual"` 拦截 302 返回 CORS 化 `502`、`cacheTtlByStatus` 与错误 `no-store`、`Access-Control-*`/`Set-Cookie*` 剥离、`HEAD`/`204` 空体安全及上游异常返回 CORS 化 `502`。
+---
+
+## 4. 视频介绍分镜建议（2–3 分钟高能演示路线）
+
+1. **0:00–0:20｜反差开场（Hook）**：打开网页，抛出悬念——「如果服务器每次只返回 `0 字节`（HTTP 204），怎么把二次元立绘传给浏览器？」
+2. **0:20–0:55｜F12 实锤 `204` 瀑布流**：按 `F12 → Network` 过滤 `zbp204`，点击「下一题」，左右同屏展示**画布渐进显影**与 **F12 一排排 `204 / 0 B` 延迟条**，顺手点一次「踢路由器」展示抖动与 ARQ 重传。
+3. **0:55–1:30｜糊图抢答与计分爽点**：切至 `edge_in`（防秒杀 ×1.25），在 L1/L2 糊图阶段按 `1–4` 抢答，展示 `[SSS 盲猜瞬杀]` 结算算式；再演示按 `H` 解锁单条中文提示（`-30%`）与点「解锁原图」。
+4. **1:30–2:00｜一键 Danbooru 实时抽图 + 双主题**：演示顶栏一键切换「Danbooru 实时（204 角色 / 36 作品）」，切个作品专场抽一张新图，顺手切换**白天画廊 / 黑夜显影**与折叠 204 遥测栏。
+5. **2:00–2:35｜制谱工坊 + 解码器闭环**：切到「制谱工坊」直接**拖一张本地图进预览框**，生成 v3 `.zbp`（展示体积与哈夫曼省时）；再把导出的 `.zbp` 拖进「解码器」，点击 `L1–L4` 逐层看清晰度变化并还原原图。
+6. **2:35–2:50｜工程收尾**：一镜带过纯静态零构建 + GitHub Pages + 香港 ECS 代理架构与全量自动化测试，引导观众扫码/点链接直接开玩。
+
+---
+
+## 5. 自动化验证命令（实测全部通过）
+
+```bash
+# 1. 编解码、204 角色库、24 题包兼容、制谱脚本及 Playwright 全流程 E2E
+pytest -v tests/test_zbp_codec_and_pack.py tests/test_frontend_e2e.py
+
+# 2. Cloudflare Worker 与 VPS 代理安全策略、/zbp204 端点、限流及缓存测试
+node --test tests/test_worker.mjs tests/test_vps_proxy.mjs
+```
